@@ -5,7 +5,7 @@ import {
   type JobTemplate,
   type ContentSource,
 } from '@interviewlab/core';
-import { ArrowRight, Copy, ExternalLink, Search } from 'lucide-react';
+import { ArrowRight, ExternalLink, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -40,6 +40,7 @@ export function JobLibrary() {
   const categoriesLoad = useCallback((signal: AbortSignal) => jobsApi.categories(signal), []);
   const categories = useLiveResource(categoriesLoad, () => false);
   const jobs = resource.value?.items ?? [];
+  const showingDirections = !category && !query.trim() && !stage;
   return (
     <>
       <Header />
@@ -95,6 +96,9 @@ export function JobLibrary() {
                 }}
               >
                 全部方向
+                {categories.value && (
+                  <span>{categories.value.items.reduce((sum, c) => sum + c.count, 0)}</span>
+                )}
               </button>
               {categories.value?.items.map((c) => (
                 <button
@@ -106,67 +110,110 @@ export function JobLibrary() {
                   }}
                 >
                   {c.title}
+                  <span>{c.count}</span>
                 </button>
               ))}
             </nav>
           </aside>
           <div className="job-results">
             <div className="section-title-row">
-              <p>岗位模板</p>
+              <p>{showingDirections ? '方向概览' : '岗位模板'}</p>
               <Link className="text-link" href="/me/saved-jobs">
                 我的目标岗位
                 <ArrowRight size={16} />
               </Link>
             </div>
-            <ErrorNotice message={resource.error} retry={() => void resource.refresh()} />
-            <ErrorNotice message={categories.error} retry={() => void categories.refresh()} />
-            {!resource.value && !resource.error && <Loading />}
-            <p className="muted">点击岗位旁的收藏按钮，可在个人中心的目标岗位中集中查看。</p>
-            <div className="catalog-rows">
-              {jobs.map((j) => (
-                <article className="catalog-job" key={j.id}>
-                  <div>
-                    <h2>
-                      <Link href={`/jobs/${j.slug}`}>{j.title}</Link>
-                    </h2>
-                    <p>{j.description}</p>
-                    <div className="catalog-tags">
-                      {j.tags.map((t) => (
-                        <span key={t}>{t}</span>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="catalog-actions">
-                    <BookmarkButton id={j.id} />
-                    <Link className="text-link" href={`/jobs/${j.slug}`}>
-                      查看岗位
-                      <ArrowRight size={18} />
-                    </Link>
-                  </div>
-                </article>
-              ))}
-            </div>
-            {resource.value && !jobs.length && (
-              <EmptyState
-                title="没有找到对应岗位"
-                description="试试其他岗位名称、技能关键词，或切换方向分类。"
-              />
+            {showingDirections ? (
+              <>
+                <p className="muted">先选一个方向，再查看具体的岗位模板。</p>
+                <ErrorNotice
+                  message={categories.error}
+                  retry={() => void categories.refresh()}
+                />
+                {!categories.value && !categories.error && <Loading />}
+                <div className="direction-grid">
+                  {categories.value?.items.map((c) => (
+                    <article className="direction-card" key={c.id}>
+                      <div className="direction-card-head">
+                        <h2>{c.title}</h2>
+                        <span>{c.count} 个模板</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="direction-enter"
+                        onClick={() => {
+                          setCategory(c.id);
+                          setCursor('');
+                        }}
+                      >
+                        查看该方向
+                        <ArrowRight size={16} />
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <ErrorNotice message={resource.error} retry={() => void resource.refresh()} />
+                <ErrorNotice
+                  message={categories.error}
+                  retry={() => void categories.refresh()}
+                />
+                {!resource.value && !resource.error && <Loading />}
+                <p className="muted">
+                  点击岗位旁的收藏按钮，可在个人中心的目标岗位中集中查看。
+                </p>
+                <div className="catalog-rows">
+                  {jobs.map((j) => (
+                    <article className="catalog-job" key={j.id}>
+                      <div>
+                        <h2>
+                          <Link href={`/jobs/${j.slug}`}>{j.title}</Link>
+                        </h2>
+                        <p>{j.description}</p>
+                        <div className="catalog-tags">
+                          {j.tags.map((t) => (
+                            <span key={t}>{t}</span>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="catalog-actions">
+                        <BookmarkButton id={j.id} />
+                        <Link className="text-link" href={`/jobs/${j.slug}`}>
+                          查看岗位
+                          <ArrowRight size={18} />
+                        </Link>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+                {resource.value && !jobs.length && (
+                  <EmptyState
+                    title="没有找到对应岗位"
+                    description="试试其他岗位名称、技能关键词，或切换方向分类。"
+                  />
+                )}
+                <div className="row-actions">
+                  {cursor && (
+                    <Button variant="outline" onClick={() => setCursor('')}>
+                      回到第一页
+                    </Button>
+                  )}
+                  {resource.value?.next_cursor && (
+                    <Button
+                      variant="outline"
+                      onClick={() => setCursor(resource.value!.next_cursor!)}
+                    >
+                      下一页
+                    </Button>
+                  )}
+                </div>
+                <p className="catalog-note">
+                  通用参考模板，面向实习与校招整理。企业实际要求请核对原招聘信息。
+                </p>
+              </>
             )}
-            <div className="row-actions">
-              {cursor && (
-                <Button variant="outline" onClick={() => setCursor('')}>
-                  回到第一页
-                </Button>
-              )}
-              {resource.value?.next_cursor && (
-                <Button variant="outline" onClick={() => setCursor(resource.value!.next_cursor!)}>
-                  下一页
-                </Button>
-              )}
-            </div>
-            <p className="catalog-note">
-              通用参考模板，面向实习与校招整理。企业实际要求请核对原招聘信息。
-            </p>
           </div>
         </div>
       </main>
@@ -247,7 +294,6 @@ export function JobDetail({ job, sources }: { job: JobTemplate; sources: Content
                   </ol>
                 </section>
               ))}
-              <p className="muted">{job.jd_note}</p>
             </article>
             <section id="job-topics" className="library-panel">
               <h2>考查主题</h2>
@@ -265,9 +311,6 @@ export function JobDetail({ job, sources }: { job: JobTemplate; sources: Content
                 <h2>典型问题</h2>
                 <span className="badge badge-mint">平台整理 · 8 题</span>
               </div>
-              <p className="muted">
-                用于了解准备方向，面试中不展示参考要点。未经过企业真题认证或专业评分校准。
-              </p>
               <div className="knowledge-questions">
                 {job.questions.map((q, i) => (
                   <details key={q.id}>
@@ -310,40 +353,16 @@ export function JobDetail({ job, sources }: { job: JobTemplate; sources: Content
             </section>
             <section id="job-sources" className="library-panel source-list">
               <h2>资料来源与版本</h2>
-              <p>
-                模板 v{job.version} · 核对于 {job.reviewed_at} · 下次复核 {job.review_due_at}
-              </p>
               {sources.map((s) => (
                 <div key={s.id}>
                   <a href={s.url} target="_blank" rel="noreferrer" className="text-link">
                     {s.title}
                     <ExternalLink size={16} />
                   </a>
-                  <p>
-                    {s.kind === 'recruitment' ? '岗位需求参考' : '官方知识参考'} ·{' '}
-                    {s.verification === 'page_read' ? '已查阅公开页面' : '仅检索摘要可访问'} ·{' '}
-                    {s.reviewed_at}
-                  </p>
-                  <p className="muted">{s.notes}</p>
                 </div>
               ))}
             </section>
           </div>
-          <aside className="job-preparation">
-            <h2>准备这类面试</h2>
-            <p>
-              {STAGE_LABELS.internship} / {STAGE_LABELS.campus}
-            </p>
-            <ol>
-              {job.topics.slice(0, 4).map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ol>
-            <Button variant="outline" disabled>
-              <Copy size={17} />
-              个人 JD 暂未开放
-            </Button>
-          </aside>
         </div>
       </main>
       <Footer />

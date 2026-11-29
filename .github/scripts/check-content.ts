@@ -82,10 +82,11 @@ export function validateContent() {
     jobIds.add(job.id);
     assert.ok(JOB_CATEGORIES.some((category) => category.id === job.category_id));
     assert.ok(['draft', 'reviewed', 'published', 'retired'].includes(job.status));
-    if (job.status !== 'published') continue;
-
     const jobClass = classesById.get(job.primary_class_id ?? '');
     assert.ok(jobClass, `${job.id} 一级大类不存在`);
+    assert.equal(job.category_id, jobClass.direction_id, `${job.id} 方向与岗位类不一致`);
+    if (job.status !== 'published') continue;
+
     assert.ok(
       jobClass.role_families.some((family) => family.id === job.role_family_id),
       `${job.id} 岗位族不属于一级大类`,
@@ -174,6 +175,29 @@ export function validateContent() {
   assert.equal(activeMainQuestions, EXPECTED.activeMainQuestions);
   assert.equal(mergedQuestions, EXPECTED.mergedQuestions);
   assert.equal(questionIds.size, EXPECTED.originalQuestionRecords + EXPECTED.latestJobs * 8);
+  const questionSetOwners = new Map<string, string>();
+  for (const job of publishedJobs) {
+    assert.equal(
+      new Set(job.questions.map((question) => question.text)).size,
+      job.questions.length,
+      `${job.id} 题目文本重复`,
+    );
+    const setKey = job.questions.map((question) => question.text).sort().join('\u0000');
+    const owner = questionSetOwners.get(setKey);
+    assert.ok(!owner, `${job.id} 与 ${owner} 的 8 题组合重复`);
+    questionSetOwners.set(setKey, job.id);
+  }
+  const titleOwners = new Map<string, string>();
+  for (const job of publishedJobs) {
+    const titleKey = job.title
+      .trim()
+      .replace(/\s+/g, '')
+      .replace(/[（）()·\-—_/／]/g, '')
+      .toLowerCase();
+    const owner = titleOwners.get(titleKey);
+    assert.ok(!owner, `${job.id} 与 ${owner} 的岗位标题重复`);
+    titleOwners.set(titleKey, job.id);
+  }
   assert.equal(
     teacherAgentQuestions.reduce((count, set) => count + set.questions.length, 0),
     EXPECTED.teacherQuestions,

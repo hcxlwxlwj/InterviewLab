@@ -60,7 +60,6 @@ export function Header() {
           </Link>
         </nav>
         <div className="header-actions">
-          <span className="badge badge-yellow">文字面试 Beta</span>
           <AccountControls />
           <Link href="/me" className="user-link">
             <UserRound size={17} />

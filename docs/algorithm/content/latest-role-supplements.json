@@ -5987,9 +5987,9 @@
       "freshness_date": "2026-08-31",
       "access_status": "public_full_text_read",
       "evidence_grade": "A",
-      "primary_class_id": "backend-service",
-      "primary_class_title": "后端与服务端开发",
-      "role_family_id": "business_backend",
+      "primary_class_id": "embedded-robotics",
+      "primary_class_title": "嵌入式、机器人与汽车工程",
+      "role_family_id": "firmware_driver",
       "scenario_tags": [
         "汽车与出行"
       ],
@@ -5998,8 +5998,8 @@
       "location_scope": "南京",
       "responsibilities_summary_zh": "负责MCU软件集成、MCAL/OS/RTE配置、硬件调试与系统问题排查。",
       "requirements_summary_zh": "汽车电子或计算机相关研究生，精通C语言和MISRA-C，了解单片机开发。",
-      "dedupe_key": "小米集团|mcu底层软件开发工程师|backend-service|business_backend||",
-      "direction_key": "mcu底层软件开发工程师|backend-service|business_backend||",
+      "dedupe_key": "小米集团|mcu底层软件开发工程师|embedded-robotics|firmware_driver||",
+      "direction_key": "mcu底层软件开发工程师|embedded-robotics|firmware_driver||",
       "nearest_existing_job_ids": [
         "car-mcu-software",
         "cpp"
@@ -6007,10 +6007,12 @@
       "nearest_existing_similarity": 0.7273,
       "novelty_reason_zh": "未发现高相似现有岗位，作为近期公开招聘的新方向候选。",
       "classification_confidence": 0.88,
-      "classification_reason": "backend",
+      "classification_reason": "manual correction: MCU/automotive embedded role",
       "secondary_class_candidates": "",
       "review_priority": "normal",
-      "review_flags": [],
+      "review_flags": [
+        "manual_classification_correction"
+      ],
       "review_status": "in_review",
       "human_approved": false,
       "release_eligible": false,

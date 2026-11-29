@@ -318,7 +318,15 @@ test('structured interview knowledge combines active main and applicable supplem
     ),
   );
 
-  const advancedOnlyJob = getJob('ecommerce-llm-train')!;
+  const advancedOnlyJob = getJob('matchmaking-ai')!;
+  const expectedQuestions = advancedOnlyJob.questions.filter(
+    (item) =>
+      item.status !== 'merged' &&
+      item.stages.includes(advancedOnlyJob.stages[0]) &&
+      questionInterviewTypes(item).includes('technical_qa'),
+  );
+  assert.ok(expectedQuestions.length > 0);
+  assert.ok(expectedQuestions.every((item) => item.difficulty !== '基础'));
   const fallback = await structuredInterviewKnowledge.read({
     job: advancedOnlyJob.id,
     career_stage: advancedOnlyJob.stages[0],
@@ -328,7 +336,7 @@ test('structured interview knowledge combines active main and applicable supplem
     interviewer_style: '标准',
     interaction_mode: 'text_fallback',
   });
-  assert.equal(fallback.questions.length, 8);
+  assert.equal(fallback.questions.length, expectedQuestions.length);
   assert.ok(fallback.questions.every((item) => item.difficulty !== '基础'));
 });
 

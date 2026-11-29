@@ -81,6 +81,12 @@ export const jobSchema = z.object({
   role_family_id: z.string().optional(),
   scenario_tags: strings.optional(),
 }) satisfies z.ZodType<JobTemplate>;
+const jobCategorySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  count: z.number().int().nonnegative(),
+  samples: z.array(z.object({ id: z.string(), slug: z.string(), title: z.string() })),
+});
 const jobClassSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -102,7 +108,7 @@ export function jobsModule(service: JobsService, database?:Database): BackendMod
         {
           schema: {
             tags: ['jobs'],
-            response: { 200: pageSchema(z.object({ id: z.string(), title: z.string() })) },
+            response: { 200: pageSchema(jobCategorySchema) },
           },
         },
         async () => ({ items: service.categories(), next_cursor: null }),
