@@ -33,11 +33,6 @@ export function WorkspaceFrame({
               </Link>
             ))}
           </nav>
-          <p>
-            简历、目标与练习，
-            <br />
-            放在同一个地方。
-          </p>
         </aside>
         <div className="workspace-content">{children}</div>
       </main>

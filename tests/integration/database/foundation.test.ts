@@ -12,6 +12,7 @@ import { dispatchOutbox } from '../../../code/backend/src/tasks/outbox';
 import { runTask, TaskDeliveryError } from '../../../code/backend/src/tasks/runner';
 import { startWorker } from '../../../code/backend/src/tasks/worker';
 import { buildApp } from '../../../code/backend/src/server/app';
+import { ServiceError } from '../../../code/backend/src/foundation/errors';
 
 dotenv({ quiet: true });
 const testUrl = process.env.TEST_DATABASE_URL;
@@ -212,6 +213,33 @@ test('runner fences duplicate execution and atomically publishes result and doma
     (await database.pool.query('SELECT status FROM tasks WHERE id=$1', [task.id])).rows[0].status,
     'succeeded',
   );
+});
+
+test('permanent model configuration failures stop after one actual attempt', async () => {
+  await reset();
+  const service = createTaskService(database);
+  for (const code of [
+    'provider_authentication',
+    'provider_configuration',
+    'capability_unavailable',
+  ]) {
+    const task = await service.enqueue(taskInput(code));
+    let calls = 0;
+    const handlers = {
+      'test.echo': async () => {
+        calls++;
+        throw new ServiceError(code, 502, 'sanitized configuration failure');
+      },
+    };
+    await runTask(database, task.id, handlers);
+    await runTask(database, task.id, handlers);
+    const failed = await service.get({ owner_id: 'student-a', roles: [] }, task.id);
+    assert.equal(calls, 1);
+    assert.equal(failed.attempts, 1);
+    assert.equal(failed.max_attempts, 1);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.error_code, code);
+  }
 });
 
 test('bounded retries, expired claims, unknown handlers and late results are explicit', async () => {

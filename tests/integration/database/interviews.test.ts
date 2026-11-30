@@ -24,6 +24,12 @@ import { runTask, TaskDeliveryError } from '../../../code/backend/src/tasks/runn
 import { ServiceError } from '../../../code/backend/src/foundation/errors';
 import { inputDigest } from '../../../code/backend/src/foundation/idempotency';
 import { startWorker } from '../../../code/backend/src/tasks/worker';
+import { InterviewVoiceSession } from '../../../code/backend/src/modules/interviews/voice/session';
+import { voiceFixture, waitFor } from '../../support/voice-fixture';
+import {
+  recentInterviewTopics,
+  loadInterview,
+} from '../../../code/backend/src/modules/interviews/repository';
 
 dotenv({ quiet: true });
 const testUrl = process.env.TEST_DATABASE_URL;
@@ -45,7 +51,7 @@ const configuration: InterviewConfig = {
   difficulty: '基础',
   duration_minutes: 10,
   interviewer_style: '标准',
-  interaction_mode: 'text_fallback',
+  interaction_mode: 'realtime_voice',
 };
 let database: Database;
 let runtime: ReturnType<typeof createInterviewRuntime>;
@@ -272,12 +278,17 @@ test('real routes run the text interview, report, fixed-question retry and evide
     assert.equal(report.overall_score, 0);
     assert.equal(report.dimensions.coding_ability.status, 'not_observed');
     assert.equal(report.evaluations.length, 3);
+    // The stored original keeps its historical mode when its question is practiced again.
+    await database.pool.query("UPDATE interviews SET configuration=configuration || $2::jsonb WHERE id=$1",
+      [v.id, { interaction_mode: 'text_fallback' }]);
     const retry = await runtime.interviews.createRetry(
       identity,
       v.id,
       { turn_id: first.id, revision: 1, goal: '补充验证过程' },
       randomUUID(),
     );
+    assert.equal(retry.configuration.interaction_mode, 'realtime_voice');
+    assert.equal((await runtime.interviews.read(identity, v.id)).configuration.interaction_mode, 'text_fallback');
     let retryStarted = await runtime.interviews.start(
       identity,
       retry.id,
@@ -322,6 +333,105 @@ test('real routes run the text interview, report, fixed-question retry and evide
       runtime.reports.getComparison(other, comparison.id),
       (e: ServiceError) => e.statusCode === 404,
     );
+  } finally {
+    await app.close();
+  }
+});
+test('data analyst interviews share one submission and report across HTTP, voice, video and switching to text', async () => {
+  const app = await buildApp({
+    config,
+    database,
+    logger: false,
+    identity: { authenticate: async () => identity },
+    interview: { agent },
+  });
+  const answer = '呃呃呃，我用SQL核对活动漏斗的人数，按用户去重后定位到付款步骤的埋点异常。';
+  let referenceScore: number | null | undefined;
+  try {
+    for (const [indexInHistory, [mode, spoken]] of ([['realtime_voice', false], ['realtime_voice', true], ['realtime_video', true]] as const).entries()) {
+      let v = await started({ ...configuration, job: 'data-analysis', interaction_mode: mode });
+      const id = v.id,
+        deadline = v.target_at;
+      for (let index = 0; index < 3; index++) {
+        const turn = v.turns.at(-1)!;
+        if (index === 0 && spoken) {
+          const f = voiceFixture();
+          const session = new InterviewVoiceSession(
+            id,
+            async () => identity,
+            runtime.interviews,
+            f.provider,
+            30,
+            (e) => f.events.push(e),
+            () => {},
+          );
+          try {
+            await session.start();
+            const speech = f.events.find((e) => e.type === 'speech_start');
+            assert.ok(speech?.type === 'speech_start');
+            session.control({
+              type: 'playback',
+              speech_id: speech.speech_id,
+              played_ms: 0,
+              interrupted: false,
+            });
+            await waitFor(() => f.metrics().closes > 0);
+            session.control({ type: 'speech_start' });
+            f.recognize({ text: answer, final: true });
+            session.control({ type: 'speech_end' });
+            await waitFor(() =>
+              f.events.some(
+                (e) => e.type === 'interview' && e.interview.generation_status === 'pending',
+              ),
+            );
+          } finally {
+            session.close();
+          }
+        } else {
+          const reply = await app.inject({
+            method: 'POST',
+            url: `/api/v1/interviews/${id}/turns/${turn.id}/answer`,
+            headers: { origin: config.PUBLIC_ORIGIN, 'idempotency-key': randomUUID() },
+            payload: { version: v.version, text: answer },
+          });
+          assert.equal(reply.statusCode, 202);
+        }
+        v = await runtime.interviews.read(identity, id);
+        // Keep all scoring jobs queued until the interview has advanced through every turn.
+        await runTask(database, v.task_id!, runtime.handlers);
+        v = await runtime.interviews.read(identity, id);
+        assert.equal(v.turns[index].revision, 1);
+        assert.equal(v.turns[index].answer_text, answer);
+        assert.equal(v.target_at, deadline);
+      }
+      const firstRead = await app.inject({ url: `/api/v1/interviews/${id}/report` });
+      assert.equal(firstRead.statusCode, 200);
+      const initialSpeech = firstRead.json().speech_expression;
+      await drain();
+      const report = await runtime.reports.get(identity, id);
+      assert.equal(v.status, 'completed');
+      assert.equal(report.status, 'ready');
+      assert.equal(report.evaluations.length, 3);
+      assert.equal(new Set(report.evaluations.map((e) => e.turn_id)).size, 3);
+      assert.equal(
+        report.analysis_metadata?.input_mode,
+        spoken ? 'mixed' : 'text_fallback',
+      );
+      if (referenceScore === undefined) referenceScore = report.overall_score;
+      const delivered = (await app.inject({ url: `/api/v1/interviews/${id}/report` })).json();
+      assert.deepEqual(delivered.speech_expression, initialSpeech);
+      if (!spoken) assert.equal(delivered.speech_expression, undefined);
+      else {
+        assert.equal(delivered.speech_expression.voice_answers, 1);
+        assert.equal(delivered.speech_expression.observations[0].count, 1);
+        assert.equal(delivered.speech_expression.observations[0].example.turn_id, v.turns[0].id);
+      }
+      assert.equal(report.overall_score, referenceScore);
+      const state = await loadInterview(database.pool, identity.owner_id, id);
+      const prior = await recentInterviewTopics(database.pool, state);
+      assert.equal(prior.length, indexInHistory);
+      assert.ok(!JSON.stringify(prior).includes(answer));
+    }
   } finally {
     await app.close();
   }
@@ -426,18 +536,167 @@ test('time extension before the target rejects without changing the interview', 
   assert.equal(after.target_at, view.target_at);
 });
 
-test('extending after a saved answer queues the next question without changing that answer', async () => {
+test('a completed answer at the target automatically closes with a statement and retains its evidence', async () => {
   let view = await started();
-  await database.pool.query("UPDATE interviews SET started_at=now()-interval '10 minutes 1 second' WHERE id=$1", [view.id]);
-  view = await runtime.interviews.answer(identity, view.id, view.turns[0].id,
-    { version: view.version, text: '我用回归测试验证修改。' }, randomUUID());
-  assert.equal(view.generation_status, 'idle');
-  const extended = await runtime.interviews.extend(identity, view.id, { version: view.version }, randomUUID());
-  assert.equal(extended.extension_minutes, 5);
-  assert.equal(extended.generation_status, 'pending');
-  assert.ok(extended.task_id);
-  assert.equal(extended.turns[0].answer_text, view.turns[0].answer_text);
-  assert.equal(extended.turns[0].revision, view.turns[0].revision);
+  await database.pool.query(
+    "UPDATE interviews SET started_at=now()-interval '10 minutes 1 second' WHERE id=$1",
+    [view.id],
+  );
+  view = await runtime.interviews.answer(
+    identity,
+    view.id,
+    view.turns[0].id,
+    { version: view.version, text: '我用回归测试验证修改。' },
+    randomUUID(),
+  );
+  assert.equal(view.status, 'completed');
+  assert.equal(view.end_reason, 'target_time_reached');
+  assert.match(view.closing_message!, /感谢/);
+  assert.equal(view.turns[0].answer_text, '我用回归测试验证修改。');
+  assert.equal(view.turns[0].revision, 1);
+  assert.equal(view.task_id, null);
+});
+
+test('activity preserves a live answer beyond the normal deadline without changing evidence or versions', async () => {
+  let v = await started();
+  await database.pool.query(
+    "UPDATE interviews SET started_at=now()-interval '12 minutes 5 seconds' WHERE id=$1",
+    [v.id],
+  );
+  v = await runtime.interviews.read(identity, v.id);
+  const body = {
+    session_id: randomUUID(),
+    turn_id: v.turns[0].id,
+    generation_id: v.generation_id!,
+    stage: 'answering' as const,
+  };
+  await runtime.interviews.activity(identity, v.id, body);
+  await runtime.maintain();
+  const waiting = await runtime.interviews.read(identity, v.id);
+  assert.equal(waiting.status, 'in_progress');
+  assert.equal(waiting.version, v.version);
+  assert.equal(waiting.turns[0].answer_text, null);
+  assert.equal(waiting.turns[0].revision, 0);
+  v = await runtime.interviews.answer(
+    identity,
+    v.id,
+    v.turns[0].id,
+    { version: v.version, text: '完整回答最后一句。' },
+    randomUUID(),
+  );
+  assert.equal(v.status, 'completed');
+  assert.equal(v.turns[0].answer_text, '完整回答最后一句。');
+  assert.match(v.closing_message!, /感谢/);
+});
+
+test('question playback gets bounded grace and expired or stale activity cannot keep an interview open', async () => {
+  let v = await started();
+  await database.pool.query(
+    "UPDATE interviews SET started_at=now()-interval '12 minutes 5 seconds' WHERE id=$1",
+    [v.id],
+  );
+  await runtime.interviews.activity(identity, v.id, {
+    session_id: randomUUID(),
+    turn_id: v.turns[0].id,
+    generation_id: v.generation_id!,
+    stage: 'question_speaking',
+  });
+  await runtime.maintain();
+  assert.equal((await runtime.interviews.read(identity, v.id)).status, 'in_progress');
+  await database.pool.query("UPDATE interviews SET voice_activity='{}'::jsonb WHERE id=$1", [v.id]);
+  await runtime.interviews.activity(identity, v.id, {
+    session_id: randomUUID(),
+    turn_id: v.turns[0].id,
+    generation_id: randomUUID(),
+    stage: 'answering',
+  });
+  await runtime.maintain();
+  v = await runtime.interviews.read(identity, v.id);
+  assert.equal(v.status, 'completed');
+  assert.equal(v.end_reason, 'hard_deadline');
+});
+
+test('resumed questions accept activity using the preserved turn generation', async () => {
+  let v = await started();
+  v = await runtime.interviews.pause(identity, v.id, { version: v.version }, randomUUID());
+  v = await runtime.interviews.resume(identity, v.id, { version: v.version }, randomUUID());
+  assert.equal(v.generation_id, null);
+  await database.pool.query(
+    "UPDATE interviews SET started_at=now()-interval '12 minutes 5 seconds' WHERE id=$1",
+    [v.id],
+  );
+  await runtime.interviews.activity(identity, v.id, {
+    session_id: randomUUID(),
+    turn_id: v.turns[0].id,
+    generation_id: v.turns[0].generation_id,
+    stage: 'answering',
+  });
+  await runtime.maintain();
+  assert.equal((await runtime.interviews.read(identity, v.id)).status, 'in_progress');
+});
+
+test('a complete voice answer arriving within the absolute window is submitted once without a presence lease', async () => {
+  let v = await started();
+  await database.pool.query(
+    "UPDATE interviews SET started_at=now()-interval '12 minutes 5 seconds' WHERE id=$1",
+    [v.id],
+  );
+  v = await runtime.interviews.answer(
+    identity,
+    v.id,
+    v.turns[0].id,
+    { version: v.version, text: '完整回答及最后的说明。', input_mode: 'voice' },
+    randomUUID(),
+  );
+  assert.equal(v.status, 'completed');
+  assert.equal(v.turns[0].answer_text, '完整回答及最后的说明。');
+  assert.equal(v.turns[0].revision, 1);
+});
+
+test('thinking at the target closes automatically and cancels the obsolete next-question task', async () => {
+  let v = await started();
+  v = await runtime.interviews.answer(
+    identity,
+    v.id,
+    v.turns[0].id,
+    { version: v.version, text: '已经说完。' },
+    randomUUID(),
+  );
+  const task = v.task_id!;
+  await database.pool.query(
+    "UPDATE interviews SET started_at=now()-interval '10 minutes' WHERE id=$1",
+    [v.id],
+  );
+  await runtime.maintain();
+  v = await runtime.interviews.read(identity, v.id);
+  assert.equal(v.status, 'completed');
+  assert.equal(v.end_reason, 'target_time_reached');
+  assert.equal(
+    (await database.pool.query('SELECT status FROM tasks WHERE id=$1', [task])).rows[0].status,
+    'cancelled',
+  );
+  assert.equal(v.turns[0].answer_text, '已经说完。');
+});
+
+test('active presence remains owner scoped and cannot extend the absolute answer deadline', async () => {
+  const v = await started();
+  const body = {
+    session_id: randomUUID(),
+    turn_id: v.turns[0].id,
+    generation_id: v.generation_id!,
+    stage: 'answering' as const,
+  };
+  await assert.rejects(
+    runtime.interviews.activity({ owner_id: 'other-person', roles: [] }, v.id, body),
+    (e: unknown) => e instanceof ServiceError && e.statusCode === 404,
+  );
+  await runtime.interviews.activity(identity, v.id, body);
+  await database.pool.query(
+    "UPDATE interviews SET started_at=now()-interval '15 minutes 1 second' WHERE id=$1",
+    [v.id],
+  );
+  await runtime.maintain();
+  assert.equal((await runtime.interviews.read(identity, v.id)).status, 'completed');
 });
 
 test('ending while the model is working fences late output and retains the saved answer', async () => {
@@ -523,7 +782,7 @@ for (const duration_minutes of [20, 30] as const)
     assert.equal(v.end_reason, 'hard_deadline');
   });
 
-test('final draft is saved atomically on explicit finish, while an expired draft is excluded', async () => {
+test('final draft is saved atomically on explicit finish, while a draft after the absolute limit is excluded', async () => {
   let v = await started();
   v = await runtime.interviews.finish(
     identity,
@@ -538,7 +797,7 @@ test('final draft is saved atomically on explicit finish, while an expired draft
   assert.equal(v.turns[0].answer_text, '显式提交的草稿');
   let late = await started();
   await database.pool.query(
-    "UPDATE interviews SET started_at=now()-interval '13 minutes' WHERE id=$1",
+    "UPDATE interviews SET started_at=now()-interval '16 minutes' WHERE id=$1",
     [late.id],
   );
   late = await runtime.interviews.finish(
@@ -554,7 +813,7 @@ test('final draft is saved atomically on explicit finish, while an expired draft
   assert.equal(late.turns[0].answer_text, null);
 });
 
-test('manual finish atomically saves an interrupted answer supplement and retries without duplicating it', async () => {
+test('manual finish accepts the same submitted text and retries without changing its revision', async () => {
   let v = await started();
   const turnId = v.turns[0].id;
   v = await runtime.interviews.answer(
@@ -564,18 +823,17 @@ test('manual finish atomically saves an interrupted answer supplement and retrie
     { version: v.version, text: '我负责接口。', input_mode: 'voice' },
     randomUUID(),
   );
-  v = await runtime.interviews.interruptVoice(identity, v.id, { version: v.version }, randomUUID());
   const body = {
     version: v.version,
     reason: 'user_finished',
-    final_answer: { turn_id: turnId, text: '我还测试了并发请求。' },
+    final_answer: { turn_id: turnId, text: '我负责接口。' },
   };
   const key = randomUUID();
   const ended = await runtime.interviews.finish(identity, v.id, body, key);
   const retried = await runtime.interviews.finish(identity, v.id, body, key);
   assert.equal(ended.status, 'completed');
-  assert.equal(ended.turns[0].answer_text, '我负责接口。\n我还测试了并发请求。');
-  assert.equal(ended.turns[0].revision, 2);
+  assert.equal(ended.turns[0].answer_text, '我负责接口。');
+  assert.equal(ended.turns[0].revision, 1);
   assert.deepEqual(retried, ended);
 });
 test('provider failure is bounded; generation fallback continues without rolling back an answer', async () => {
@@ -739,7 +997,7 @@ test('interview-only composition seals answers and hands off without generating 
     {
       version: v.version,
       reason: 'user_finished',
-      final_answer: { turn_id: v.turns[0].id, text: '合成面试联调回答' },
+      final_answer: { turn_id: v.turns[0].id, text: '合成面试联调回答', input_mode: 'voice' },
     },
     randomUUID(),
   );
@@ -747,6 +1005,7 @@ test('interview-only composition seals answers and hands off without generating 
   assert.equal(handedOff, true);
   const finalized = await runtime.interviews.readFinalized(identity, v.id);
   assert.equal(finalized.view.turns[0].answer_text, '合成面试联调回答');
+  assert.equal(finalized.view.turns[0].input_mode, 'voice');
   assert.equal(
     (
       await database.pool.query('SELECT count(*) FROM interview_reports WHERE interview_id=$1', [
@@ -1126,7 +1385,7 @@ test('ready reports already contain six numeric scores and do not run legacy sum
   assert.equal(reused.version, before.version);
 });
 
-test('voice interruption fences a running Agent task, appends the same answer revision, and survives an API retry', async () => {
+test('an attempted second voice submission cannot replace a running Agent task or its source answer', async () => {
   let v = await started();
   const turnId = v.turns[0].id;
   v = await runtime.interviews.answer(
@@ -1154,37 +1413,32 @@ test('voice interruption fences a running Agent task, appends the same answer re
   };
   const executing = runTask(database, previousTask, runtime.handlers);
   await reached;
-  const interrupted = await runtime.interviews.interruptVoice(
-    identity,
-    v.id,
-    { version: v.version },
-    randomUUID(),
+  await assert.rejects(
+    runtime.interviews.answer(
+      identity,
+      v.id,
+      turnId,
+      { version: v.version, text: '提交后新增的内容。', input_mode: 'voice' },
+      randomUUID(),
+    ),
+    (e: unknown) => e instanceof ServiceError && e.statusCode === 409,
   );
-  assert.equal(interrupted.generation_status, 'idle');
-  assert.equal(interrupted.generation_id, null);
-  const body = { version: interrupted.version, text: '补充一下，我还检查了缓存命中率。' };
-  const key = randomUUID();
-  const continued = await runtime.interviews.continueVoice(identity, v.id, turnId, body, key);
-  const retried = await runtime.interviews.continueVoice(identity, v.id, turnId, body, key);
-  assert.equal(retried.version, continued.version);
-  assert.equal(continued.turns[0].revision, 2);
-  assert.equal(
-    continued.turns[0].answer_text,
-    '我通过测试验证缓存。\n补充一下，我还检查了缓存命中率。',
-  );
-  assert.notEqual(continued.task_id, previousTask);
+  const unchanged = await runtime.interviews.read(identity, v.id);
+  assert.equal(unchanged.turns[0].revision, 1);
+  assert.equal(unchanged.turns[0].answer_text, '我通过测试验证缓存。');
+  assert.equal(unchanged.task_id, previousTask);
   release();
   await executing;
   agent.advance = original;
   const current = await runtime.interviews.read(identity, v.id);
-  assert.equal(current.turns.length, 1, 'cancelled generation must not append a late question');
-  assert.equal(current.generation_id, continued.generation_id);
+  assert.equal(current.turns.length, 2, 'the original generation publishes its next question');
+  assert.equal(current.turns[1].evidence_refs[0].revision, 1);
   assert.equal(current.turns[0].input_mode, 'voice');
   await drain();
   assert.equal((await runtime.interviews.read(identity, v.id)).turns.length, 2);
 });
 
-test('voice playback is owned, version-neutral and retained as an event; continuation cannot rewrite an ordinary answered turn', async () => {
+test('voice playback is owned, version-neutral and retained as an event; voice submit cannot rewrite an answered text turn', async () => {
   let v = await started();
   const receipt = { speech_id: randomUUID(), played_ms: 450, interrupted: true };
   await runtime.interviews.recordVoicePlayback(identity, v.id, v.turns[0].id, receipt);
@@ -1213,18 +1467,18 @@ test('voice playback is owned, version-neutral and retained as an event; continu
   );
   assert.equal(v.turns[0].input_mode, 'text_fallback');
   await assert.rejects(
-    runtime.interviews.continueVoice(
+    runtime.interviews.answer(
       identity,
       v.id,
       v.turns[0].id,
-      { version: v.version, text: '不可直接重写' },
+      { version: v.version, text: '不可直接重写', input_mode: 'voice' },
       randomUUID(),
     ),
     (e: unknown) => e instanceof ServiceError && e.statusCode === 409,
   );
 });
 
-test('setup persists text, voice and independent video interview selection', async () => {
+test('setup rejects standalone text and persists voice or video selection', async () => {
   const app = await buildApp({
     config,
     database,
@@ -1233,7 +1487,13 @@ test('setup persists text, voice and independent video interview selection', asy
     interview: { agent },
   });
   try {
-    for (const mode of ['realtime_voice', 'text_fallback', 'realtime_video'] as const) {
+    const rejected = await app.inject({
+      method: 'POST', url: '/api/v1/interviews',
+      headers: { origin: config.PUBLIC_ORIGIN, 'idempotency-key': randomUUID() },
+      payload: { ...configuration, interaction_mode: 'text_fallback' },
+    });
+    assert.equal(rejected.statusCode, 400);
+    for (const mode of ['realtime_voice', 'realtime_video'] as const) {
       const created = await app.inject({
         method: 'POST',
         url: '/api/v1/interviews',
@@ -1242,6 +1502,17 @@ test('setup persists text, voice and independent video interview selection', asy
       });
       assert.equal(created.statusCode, 201);
       let value = created.json<Interview>();
+      const patchText = await app.inject({
+        method: 'PATCH', url: `/api/v1/interviews/${value.id}`,
+        headers: { origin: config.PUBLIC_ORIGIN, 'idempotency-key': randomUUID() },
+        payload: { version: value.version, configuration: { ...value.configuration, interaction_mode: 'text_fallback' } },
+      });
+      assert.equal(patchText.statusCode, 400);
+      if (mode === 'realtime_voice') {
+        // A draft saved before retirement opens with voice device preparation.
+        await database.pool.query("UPDATE interviews SET configuration=configuration || $2::jsonb WHERE id=$1", [value.id, {interaction_mode:'text_fallback'}]);
+        assert.equal((await runtime.interviews.read(identity, value.id)).configuration.interaction_mode, 'realtime_voice');
+      }
       const prepared = await app.inject({
         method: 'POST',
         url: `/api/v1/interviews/${value.id}/prepare`,
@@ -1374,7 +1645,7 @@ for (const input_mode of ['text_fallback', 'voice'] as const) {
   });
 }
 
-test('voice supplements invalidate a running analysis and only the new revision is published', async () => {
+test('a second voice submission cannot invalidate a running analysis of the committed answer', async () => {
   let v = await started();
   const turnId = v.turns.at(-1)!.id;
   v = await runtime.interviews.answer(
@@ -1393,28 +1664,25 @@ test('voice supplements invalidate a running analysis and only the new revision 
   const evaluate = agent.evaluate;
   agent.evaluate = async (...args) => {
     const result = await evaluate(...args);
-    let current = await runtime.interviews.read(identity, v.id);
-    current = await runtime.interviews.interruptVoice(
-      identity,
-      v.id,
-      { version: current.version },
-      randomUUID(),
-    );
-    await runtime.interviews.continueVoice(
-      identity,
-      v.id,
-      turnId,
-      { version: current.version, text: '补充：我还会验证边界条件。' },
-      randomUUID(),
+    const current = await runtime.interviews.read(identity, v.id);
+    await assert.rejects(
+      runtime.interviews.answer(
+        identity,
+        v.id,
+        turnId,
+        { version: current.version, text: '提交后新增内容。', input_mode: 'voice' },
+        randomUUID(),
+      ),
+      (e: unknown) => e instanceof ServiceError && e.statusCode === 409,
     );
     return result;
   };
   await runTask(database, old.id, runtime.handlers);
   agent.evaluate = evaluate;
-  assert.equal(await runtime.isCancelled(old), true);
-  const cancelled = (await database.pool.query('SELECT status FROM tasks WHERE id=$1', [old.id]))
+  assert.equal(await runtime.isCancelled(old), false);
+  const completed = (await database.pool.query('SELECT status FROM tasks WHERE id=$1', [old.id]))
     .rows[0];
-  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(completed.status, 'succeeded');
   v = await runtime.interviews.read(identity, v.id);
   v = await runtime.interviews.finish(
     identity,
@@ -1425,7 +1693,8 @@ test('voice supplements invalidate a running analysis and only the new revision 
   await drain();
   const report = await runtime.reports.get(identity, v.id);
   assert.equal(report.evaluations.length, 1);
-  assert.equal(report.evaluations[0].revision, 2);
+  assert.equal(report.evaluations[0].revision, 1);
+  assert.equal(v.turns[0].answer_text, '我会测试。');
 });
 
 test('finishing an interview preserves queued early analysis and triggers summary on its commit', async () => {
@@ -1885,46 +2154,7 @@ test('six-dimensional scores survive advice failure and practice never queues a 
   assert.equal(deleted.overall_score, 70);
 });
 
-test('a confirmed voice supplement replaces pending generation in one transaction and rejects stale writes', async () => {
-  let v = await started();
-  const turn = v.turns[0].id;
-  v = await runtime.interviews.answer(
-    identity,
-    v.id,
-    turn,
-    { version: v.version, text: '第一段回答。', input_mode: 'voice' },
-    randomUUID(),
-  );
-  const oldTask = v.task_id!,
-    oldVersion = v.version;
-  v = await runtime.interviews.continueVoice(
-    identity,
-    v.id,
-    turn,
-    { version: v.version, text: '确认后的补充。' },
-    randomUUID(),
-  );
-  assert.equal(v.generation_status, 'pending');
-  assert.notEqual(v.task_id, oldTask);
-  assert.equal(v.turns[0].answer_text, '第一段回答。\n确认后的补充。');
-  assert.equal(
-    (await database.pool.query('SELECT status FROM tasks WHERE id=$1', [oldTask])).rows[0].status,
-    'cancelled',
-  );
-  await assert.rejects(
-    runtime.interviews.continueVoice(
-      identity,
-      v.id,
-      turn,
-      { version: oldVersion, text: '过期补充' },
-      randomUUID(),
-    ),
-    (e: unknown) => e instanceof ServiceError && e.statusCode === 409,
-  );
-  assert.equal((await runtime.interviews.read(identity, v.id)).turns[0].revision, 2);
-});
-
-test('finish during thinking saves the final supplement and cancels generation without waiting', async () => {
+test('duplicate voice submissions cannot replace pending generation with current or stale interview versions', async () => {
   let v = await started();
   const turn = v.turns[0].id;
   v = await runtime.interviews.answer(
@@ -1935,19 +2165,64 @@ test('finish during thinking saves the final supplement and cancels generation w
     randomUUID(),
   );
   const oldTask = v.task_id!;
+  for (const version of [v.version, v.version - 1])
+    await assert.rejects(
+      runtime.interviews.answer(
+        identity,
+        v.id,
+        turn,
+        { version, text: '不应再次提交的内容。', input_mode: 'voice' },
+        randomUUID(),
+      ),
+      (e: unknown) => e instanceof ServiceError && e.statusCode === 409,
+    );
+  const current = await runtime.interviews.read(identity, v.id);
+  assert.equal(current.generation_status, 'pending');
+  assert.equal(current.task_id, oldTask);
+  assert.equal(current.turns[0].answer_text, '第一段回答。');
+  assert.equal(
+    (await database.pool.query('SELECT status FROM tasks WHERE id=$1', [oldTask])).rows[0].status,
+    'queued',
+  );
+  assert.equal(current.turns[0].revision, 1);
+});
+
+test('finish during thinking rejects changed final text and then closes without modifying the committed answer', async () => {
+  let v = await started();
+  const turn = v.turns[0].id;
+  v = await runtime.interviews.answer(
+    identity,
+    v.id,
+    turn,
+    { version: v.version, text: '第一段回答。', input_mode: 'voice' },
+    randomUUID(),
+  );
+  const oldTask = v.task_id!;
+  await assert.rejects(
+    runtime.interviews.finish(
+      identity,
+      v.id,
+      {
+        version: v.version,
+        reason: 'user_finished',
+        final_answer: { turn_id: turn, text: '提交后的新增内容。' },
+      },
+      randomUUID(),
+    ),
+    (e: unknown) => e instanceof ServiceError && e.statusCode === 409,
+  );
+  const unchanged = await runtime.interviews.read(identity, v.id);
+  assert.equal(unchanged.version, v.version);
+  assert.equal(unchanged.task_id, oldTask);
   v = await runtime.interviews.finish(
     identity,
     v.id,
-    {
-      version: v.version,
-      reason: 'user_finished',
-      final_answer: { turn_id: turn, text: '结束前的补充。' },
-    },
+    { version: v.version, reason: 'user_finished' },
     randomUUID(),
   );
   assert.equal(v.status, 'completed');
-  assert.equal(v.turns[0].revision, 2);
-  assert.equal(v.turns[0].answer_text, '第一段回答。\n结束前的补充。');
+  assert.equal(v.turns[0].revision, 1);
+  assert.equal(v.turns[0].answer_text, '第一段回答。');
   assert.equal(
     (await database.pool.query('SELECT status FROM tasks WHERE id=$1', [oldTask])).rows[0].status,
     'cancelled',
@@ -1981,7 +2256,48 @@ test('finish without any answer succeeds despite an intervening version update a
   );
 });
 
-test('resuming an interrupted generation without new words preserves the answer revision and analysis task', async () => {
+test('legacy stored answer revisions remain readable and cannot reopen a submitted question', async () => {
+  let v = await started();
+  const turn = v.turns[0].id;
+  v = await runtime.interviews.answer(
+    identity,
+    v.id,
+    turn,
+    { version: v.version, text: '早期版本的回答。', input_mode: 'voice' },
+    randomUUID(),
+  );
+  // Simulate a record persisted before one-submission answers; new APIs cannot create this revision.
+  await database.pool.query('UPDATE interview_turns SET revision=2,answer_text=$2 WHERE id=$1', [
+    turn,
+    '历史已保存的完整回答。',
+  ]);
+  v = await runtime.interviews.read(identity, v.id);
+  assert.equal(v.turns[0].revision, 2);
+  assert.equal(v.turns[0].answer_text, '历史已保存的完整回答。');
+  await assert.rejects(
+    runtime.interviews.answer(
+      identity,
+      v.id,
+      turn,
+      { version: v.version, text: '不允许再提交。', input_mode: 'voice' },
+      randomUUID(),
+    ),
+    (e: unknown) => e instanceof ServiceError && e.statusCode === 409,
+  );
+  v = await runtime.interviews.finish(
+    identity,
+    v.id,
+    { version: v.version, reason: 'user_finished' },
+    randomUUID(),
+  );
+  await drain();
+  const report = await runtime.reports.get(identity, v.id);
+  assert.equal(report.evaluations.length, 1);
+  assert.equal(report.evaluations[0].revision, 2);
+  assert.equal(report.evaluations[0].strengths[0].evidence_refs[0].quote, '历史已保存的完整回答。');
+});
+
+test('pausing and resuming a pending generation preserves the submitted answer and analysis task', async () => {
   let v = await started();
   const turn = v.turns[0].id;
   v = await runtime.interviews.answer(
@@ -1991,20 +2307,14 @@ test('resuming an interrupted generation without new words preserves the answer 
     { version: v.version, text: '原回答内容。', input_mode: 'voice' },
     randomUUID(),
   );
-  v = await runtime.interviews.interruptVoice(identity, v.id, { version: v.version }, randomUUID());
+  v = await runtime.interviews.pause(identity, v.id, { version: v.version }, randomUUID());
   const before = (
     await database.pool.query(
       "SELECT id FROM tasks WHERE payload->>'interview_id'=$1 AND type='reports.evaluate.v1' ORDER BY id",
       [v.id],
     )
   ).rows;
-  v = await runtime.interviews.continueVoice(
-    identity,
-    v.id,
-    turn,
-    { version: v.version, text: '' },
-    randomUUID(),
-  );
+  v = await runtime.interviews.resume(identity, v.id, { version: v.version }, randomUUID());
   assert.equal(v.generation_status, 'pending');
   assert.equal(v.turns[0].revision, 1);
   assert.equal(v.turns[0].answer_text, '原回答内容。');

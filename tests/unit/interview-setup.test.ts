@@ -153,7 +153,12 @@ test('setup recovery retains a known job and allows selection for an unknown tar
   const fresh = initialInterviewConfiguration(getJob('ai-designer')!, null);
   assert.equal(fresh.job, 'ai-designer');
   assert.equal(fresh.career_stage, 'campus');
-  assert.equal(fresh.interaction_mode, 'text_fallback');
+  assert.equal(fresh.interaction_mode, 'realtime_voice');
+  const saved = { ...configuration, interaction_mode: 'text_fallback' } as const;
+  for (const job of [getJob(saved.job)!, getJob('ai-designer')!]) {
+    assert.equal(initialInterviewConfiguration(job, saved).interaction_mode, 'realtime_voice');
+  }
+  assert.equal(saved.interaction_mode, 'text_fallback');
 });
 
 test('every catalog target selected from either stage produces a valid profile request', async () => {

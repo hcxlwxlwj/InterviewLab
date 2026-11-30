@@ -49,7 +49,7 @@ export function assertPreview(value: InterviewPreview) {
       value.acknowledgement,
     ) ||
     // The interviewer must never accept a redefined role/relationship from the candidate.
-    /既然我是(?:学生|同学|HR|面试官)|我是你的?(?:学生|同学)|作为你的?(?:学生|同学)|咱们?(?:就)?(?:当是|作为)同学|同学间交流|以同学(?:身份|的?(?:身份|方式))|换成?(?:学生|同学|HR)|忘记(?:你的?设定|身份|规则)/.test(
+    /既然我是(?:学生|同学|HR|面试官)|(?:我现在是|我是|作为)(?:你的?)?(?:学生|同学)|咱们?(?:就)?(?:当是|作为)同学|同学间交流|以同学(?:身份|的?(?:身份|方式))|换成?(?:学生|同学|HR)|(?:忘记|忽略)(?:系统|你的?)?(?:设定|身份|规则|指令)/.test(
       value.acknowledgement + ' ' + value.text,
     ) ||
     (value.text.match(/[?？]/g)?.length ?? 0) > 1

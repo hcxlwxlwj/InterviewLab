@@ -3,6 +3,7 @@ import {
   LIVE_TYPE_LABELS,
   type Interview,
   type InterviewPreview,
+  type InterviewTurn,
 } from '@interviewlab/core';
 import type { WorkspaceTurn } from '../../components/interview-workspace';
 
@@ -14,6 +15,42 @@ const STAGES = {
   behavioral: '动机与协作',
   closing: '面试收尾',
 };
+
+export interface AnswerReceipt {
+  turnId: string;
+  revision: number;
+  text: string;
+  draft: string;
+}
+
+/** A question is submitted once; historical answer revisions remain readable. */
+export function answerReceipt(
+  turn: InterviewTurn,
+  draft: string,
+  mode: 'answer' | 'finish',
+): AnswerReceipt {
+  const text = mode === 'answer' ? draft : draft.trim();
+  return { turnId: turn.id, revision: 1, text, draft };
+}
+
+export function answerWasSaved(view: Pick<Interview, 'turns'>, receipt: AnswerReceipt): boolean {
+  return view.turns.some(
+    (turn) =>
+      turn.id === receipt.turnId &&
+      turn.answer_status === 'answered' &&
+      turn.revision === receipt.revision &&
+      turn.answer_text === receipt.text,
+  );
+}
+
+export function clearSubmittedDraft(
+  current: { key: string; text: string },
+  submitted: AnswerReceipt & { key: string },
+) {
+  return current.key === submitted.key && current.text === submitted.draft
+    ? { key: current.key, text: '' }
+    : current;
+}
 
 function workspaceTurns(view: Interview): WorkspaceTurn[] {
   return view.turns.map((turn) => ({
@@ -68,7 +105,7 @@ function elapsedSeconds(view: Interview, now: number) {
   const terminal = view.status === 'completed' || view.status === 'failed';
   const end = terminal && view.ended_at ? Date.parse(view.ended_at) : now;
   return Math.min(
-    (Math.max(10, interviewDurationMinutes(view)) + 2) * 60,
+    (Math.max(10, interviewDurationMinutes(view)) + 5) * 60,
     Math.max(0, Math.floor((end - Date.parse(view.started_at)) / 1000)),
   );
 }

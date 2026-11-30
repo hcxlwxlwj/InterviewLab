@@ -82,3 +82,17 @@ test('question visual rows retain a real zero score and distinguish unanswered q
   assert.equal((html.match(/<meter /g) ?? []).length, 1);
   assert.match(html, /value="0"/);
 });
+
+test('practice advice can be read while the independent summary is still pending', () => {
+  const report = {
+    summary: null,
+    summary_status: 'pending',
+    advice_status: 'ready',
+    next_steps: ['核对转化率的分母；验收：解释两次计算的差异'],
+  } as InterviewReport;
+  const html = renderToStaticMarkup(
+    React.createElement(ReportInsights, { report, onSelect: () => {} }),
+  );
+  assert.match(html, /核对转化率的分母/);
+  assert.doesNotMatch(html, /正在生成练习建议|本场速览/);
+});

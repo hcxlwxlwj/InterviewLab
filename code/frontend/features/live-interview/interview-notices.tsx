@@ -2,15 +2,14 @@ import {
   interviewDurationMinutes,
   type Interview,
   type InterviewPreview,
+  type InterviewActivityStage,
 } from '@interviewlab/core';
 import { Button } from '../../components/ui/button';
 
 type ProgressNoticeProps = {
   view: Interview;
-  continuation: boolean;
   targetReached: boolean;
-  canContinue: boolean;
-  onContinue: () => void;
+  activityStage?: InterviewActivityStage | null;
   canExtend: boolean;
   onExtend: () => void;
   onFinish: () => void;
@@ -18,27 +17,14 @@ type ProgressNoticeProps = {
 
 export function InterviewProgressNotice({
   view,
-  continuation,
   targetReached,
-  canContinue,
-  onContinue,
+  activityStage,
   canExtend,
   onExtend,
   onFinish,
 }: ProgressNoticeProps) {
   return (
     <>
-      {continuation && (
-        <p className="notice" role="status">
-          {view.generation_status === 'failed'
-            ? '回答已保存。可继续补充回答，或 '
-            : '旧问题生成已被你的补充打断。可继续补充回答，或 '}
-          <button className="text-link" disabled={!canContinue} onClick={onContinue}>
-            按已保存的回答继续提问
-          </button>
-          。
-        </p>
-      )}
       {view.participation && (
         <p className="notice" role="status">
           {view.participation.message}
@@ -48,6 +34,7 @@ export function InterviewProgressNotice({
       {targetReached && (
         <InterviewTimeDecision
           view={view}
+          activityStage={activityStage}
           canExtend={canExtend}
           onExtend={onExtend}
           onFinish={onFinish}
@@ -59,15 +46,23 @@ export function InterviewProgressNotice({
 
 function InterviewTimeDecision({
   view,
+  activityStage,
   canExtend,
   onExtend,
   onFinish,
-}: Pick<ProgressNoticeProps, 'view' | 'canExtend' | 'onExtend' | 'onFinish'>) {
+}: Pick<ProgressNoticeProps, 'view' | 'activityStage' | 'canExtend' | 'onExtend' | 'onFinish'>) {
+  const stateMessage =
+    activityStage === 'question_speaking'
+      ? '请先听完当前问题，再完成这题。'
+      : activityStage === 'answering'
+        ? '请把当前回答讲完，提交后面试官会结束交流。'
+        : activityStage === 'thinking' || activityStage === 'answer_complete'
+          ? '面试官正在收尾，请稍候。'
+          : '你仍可以完成当前问题，提交后面试官会结束交流。';
   return (
     <div className="notice" role="status">
       <span>
-        已到设定的 {interviewDurationMinutes(view)} 分钟。如果还在回答，可以先把当前问题讲完；
-        也可以继续面试或结束查看报告。
+        已到设定的 {interviewDurationMinutes(view)} 分钟。{stateMessage}
       </span>
       <button className="text-link" disabled={!canExtend} onClick={onExtend}>
         继续 5 分钟
@@ -76,7 +71,8 @@ function InterviewTimeDecision({
         结束并查看报告
       </button>
       <span>
-        {Math.max(10, interviewDurationMinutes(view)) + 2} 分钟（含暂停和断线）后会自动封存。
+        当前提问或回答会获得适当收尾时间，本场总时长最多{' '}
+        {Math.max(10, interviewDurationMinutes(view)) + 5} 分钟。
       </span>
     </div>
   );
@@ -100,7 +96,6 @@ export function InterviewGenerationNotice({
         <div className="message message-interviewer" aria-live="polite">
           <p>{preview.acknowledgement}</p>
           <p>{preview.text}</p>
-          <small>生成中，完成后即可回答</small>
         </div>
       )}
       {view.generation_status === 'pending' && !preview && (

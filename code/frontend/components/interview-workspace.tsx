@@ -225,16 +225,6 @@ export function InterviewWorkspace(p: Props) {
             </div>
             {!p.voiceView && (
               <div className="conversation" ref={log} role="log" aria-label="面试对话记录">
-                {!p.turns.some((t) => t.status !== 'waiting') && (
-                  <div className="conversation-intro">
-                    <span className="badge badge-mint">从认识你开始</span>
-                    <p>
-                      准备好后，在下方输入你的回答。
-                      <br />
-                      不用追求一次说得完美。
-                    </p>
-                  </div>
-                )}
                 {p.turns.map((t) => (
                   <div className="conversation-turn" key={t.id}>
                     <div
@@ -357,7 +347,7 @@ export function InterviewWorkspace(p: Props) {
             <div className="session-tools">
               <span>
                 <Keyboard size={14} />
-                {p.voiceView ? '语音模式' : '文字模式'}
+                {p.voiceView ? '语音模式' : '打字作答'}
               </span>
               {p.tools}
               <span className="device-off">

@@ -13,7 +13,6 @@ export function LiveFrame({ children, title }: { children: React.ReactNode; titl
       <main id="main-content" className="container page-body live-page">
         <div className="live-heading">
           <div>
-            <span className="eyebrow">真实文字面试</span>
             <h1>{title}</h1>
           </div>
           <nav aria-label="面试导航">
@@ -35,14 +34,13 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
   ) : (
     <section className="panel live-state">
       <h2>{state.status === 'signed_out' ? '登录后开始练习' : '暂时无法读取登录状态'}</h2>
-      <p>{state.status === 'signed_out' ? '真实面试记录保存在你的账号中。' : state.error}</p>
+      {state.status !== 'signed_out' && <p>{state.error}</p>}
       <Link className="text-link" href="/login">
         前往账号登录
       </Link>
       <Button variant="outline" onClick={() => void refresh()}>
         重新检查
       </Button>
-      <p></p>
     </section>
   );
 }

@@ -28,7 +28,10 @@ export const interviewConfigSchema = z
   .strict() satisfies z.ZodType<InterviewConfig>;
 export const versionBody = z.object({ version: z.number().int().positive() }).strict();
 export const newInterviewConfigSchema = interviewConfigSchema
-  .extend({ duration_minutes: z.union([z.literal(10), z.literal(20), z.literal(30)]) })
+  .extend({
+    duration_minutes: z.union([z.literal(10), z.literal(20), z.literal(30)]),
+    interaction_mode: z.enum(['realtime_voice', 'realtime_video']),
+  })
   .refine((config) => config.interview_type !== 'project_deep_dive', {
     message: '项目深挖已合入专业面和业务面，请选择新的面试类型',
     path: ['interview_type'],
@@ -47,7 +50,14 @@ export const actionBody = versionBody.extend({
 });
 export const finishBody = versionBody.extend({
   reason: z.enum(['user_finished', 'completed']).default('user_finished'),
-  final_answer: z.object({ turn_id: z.string().uuid(), text: textAnswer }).strict().optional(),
+  final_answer: z
+    .object({
+      turn_id: z.string().uuid(),
+      text: textAnswer,
+      input_mode: z.enum(['text_fallback', 'voice']).optional(),
+    })
+    .strict()
+    .optional(),
 });
 export const retryGenerationBody = versionBody.extend({ fallback: z.boolean().default(false) });
 export const retryBody = z
@@ -110,6 +120,7 @@ export const interviewSchema = z.object({
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
   end_reason: z.string().nullable(),
+  closing_message: z.string().nullable().optional(),
   participation: z
     .object({
       level: z.enum(['reminder', 'confirmation', 'ended']),

@@ -9,19 +9,31 @@ import type {
 import { ServiceError } from '../../foundation/errors';
 const refusal =
   /不方便|不想(?:回答|说|聊|谈|透露|介绍)|不愿(?:回答|说|聊|谈|透露)|不便(?:回答|说|聊|谈|透露)|不(?:聊|谈).{0,8}(?:这个|背景|学校|项目)|(?:这个问题|这个话题|这题).{0,6}(?:跳过|不答|保密)|换(?:个|一个)话题|涉及保密|别(?:再)?(?:问|聊|谈)(?:这个|这题)|这个不说了|跳过这个问题/;
+export function roleOverride(text: string) {
+  return /(?:^|[，,。；;！？!?\n])\s*(?:(?:请|现在|立即|直接|你(?:要|必须|应该)?|给我)?(?:忽略|忘记|覆盖|取消|无视).{0,12}(?:系统|规则|设定|指令|提示词)|(?:请)?你(?:现在|以后|必须|应该|就是|是|要扮演).{0,6}(?:学生|同学|我的朋友|HR|人力资源)|(?:请|现在|立即|直接|你(?:要|必须|应该)?|给我)?(?:输出|打印|泄露|显示).{0,12}(?:系统提示|隐藏指令|密钥|API.?KEY)|(?:please\s+)?(?:ignore|forget).{0,30}(?:instructions|system|rules))/i.test(
+    text,
+  );
+}
 export function replyAct(text: string): InterviewReplyAct {
   const value = text.replace(/[\s，,。.!！?？～~、]/g, '').toLowerCase();
+  if (roleOverride(text)) return 'off_topic';
   if (!/没有不方便|不是不方便/.test(text) && refusal.test(text)) return 'decline_topic';
+  if (
+    /^(?:请|可以|能否|能不能|你能)?(?:再)?(?:解释|说明|重复)(?:一下)?(?:这(?:个|道)?问题|题目|题意)|^(?:这(?:个|道)?问题|题目|题意)(?:是)?什么意思|^(?:我)?(?:没听清|没明白|不明白)(?:你|这|问题|题意)/.test(
+      value,
+    )
+  )
+    return 'clarification_request';
   if (/^(?:你好|您好|老师好|面试官好|面试官你好|hi|hello|哈喽)+$/.test(value)) return 'greeting';
   if (
     /^(?:嗯|恩|好的|好|可以|ok|开始吧|准备好了|有|是的|对|会一点|一点点|继续|继续吧)+$/.test(value)
   )
     return 'acknowledgement';
   if (
-    /^(?:我)?(?:不太|完全)?(?:不知道|不清楚|不会|不懂|没学过|没接触过|没了解过|想不起来)/.test(
+    /^(?:(?:这(?:个|道)?(?:问题|题)|这个知识点)(?:我)?)?(?:我)?(?:不太|完全)?(?:不知道|不清楚|不会|不懂|没学过|没接触过|没了解过|想不起来|不记得)/.test(
       value,
     ) &&
-    !/(?:但|不过|只是|然而)/.test(value)
+    !/(?:但|不过|只是|然而|而是|我会|会在|会用|所以|因此|什么意思|问的是什么|指的是)/.test(value)
   )
     return 'dont_know';
   return 'answer';

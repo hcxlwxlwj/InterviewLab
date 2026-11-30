@@ -84,8 +84,6 @@ export function Footer() {
     <footer className="site-footer">
       <div className="container footer-inner">
         <Brand />
-        <p>每一次练习，都从自己的经历出发。</p>
-        <span>真实文字面试 · 记录归属当前账号</span>
       </div>
     </footer>
   );
@@ -134,7 +132,7 @@ export function EmptyState({
   action,
 }: {
   title: string;
-  description: string;
+  description?: string;
   href?: string;
   action?: string;
 }) {
@@ -144,7 +142,7 @@ export function EmptyState({
         <BarChart3 size={28} />
       </div>
       <h2>{title}</h2>
-      <p>{description}</p>
+      {description && <p>{description}</p>}
       {href && (
         <Button asChild>
           <Link href={href}>

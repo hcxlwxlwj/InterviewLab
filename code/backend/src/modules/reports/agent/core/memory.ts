@@ -15,6 +15,17 @@ export function evaluationAnswerEvidence(group: InterviewTurn[], currentTurnId: 
         catalog.set(id, { turn_id: t.id, revision: t.revision, quote });
         if (t.id === currentTurnId) currentIds.add(id);
       }
+    // Punctuation-only replies are still saved replies; preserve a span so they can be
+    // classified as non-answers instead of failing the entire report before analysis.
+    if (n === 0 && t.answer_text?.trim()) {
+      const id = `g${i}-0`;
+      catalog.set(id, {
+        turn_id: t.id,
+        revision: t.revision,
+        quote: t.answer_text.trim().slice(0, 180),
+      });
+      if (t.id === currentTurnId) currentIds.add(id);
+    }
   }
   return { catalog, currentIds };
 }

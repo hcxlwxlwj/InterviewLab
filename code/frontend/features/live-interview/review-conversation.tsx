@@ -51,7 +51,7 @@ export function ReviewConversationTurn({
           </div>
         </div>
       </div>
-      {turn.answer_status === 'answered' && (
+      {turn.answer_status === 'answered' && children != null && (
         <details className="review-turn-analysis" data-turn-analysis>
           <summary>
             <span>

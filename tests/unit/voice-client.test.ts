@@ -1,11 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RealtimeVoiceClient } from '../../code/frontend/features/live-interview/voice/client';
-import type { VoiceServerEvent } from '@interviewlab/core';
+import type { Interview, VoiceServerEvent } from '@interviewlab/core';
 import {
   prepareVoiceDevices,
   releaseVoiceDevices,
 } from '../../code/frontend/features/live-interview/voice/devices';
+
+function waitingInterview(turnId = 'current', version = 1) {
+  return {
+    id: 'synthetic',
+    version,
+    status: 'in_progress',
+    generation_status: 'ready',
+    turns: [{ id: turnId, answer_status: 'waiting', revision: 0, answer_text: null }],
+  } as Interview;
+}
 
 function browserFixture(
   options: { denyPermission?: boolean; denyCamera?: boolean; pendingResume?: boolean } = {},
@@ -171,6 +181,10 @@ function browserFixture(
     captureCommands,
     ready() {
       socket.onmessage?.({ data: JSON.stringify({ type: 'ready', silence_ms: 3000 }) });
+      socket.onmessage?.({
+        data: JSON.stringify({ type: 'interview', interview: waitingInterview() }),
+      });
+      socket.onmessage?.({ data: JSON.stringify({ type: 'status', state: 'listening' }) });
     },
     audio(amplitude: number, epoch?: number) {
       const pcm = new ArrayBuffer(6400),
@@ -228,19 +242,21 @@ test('voice uses the browser microphone, resumes after permission and waits for 
   }
 });
 
-test('submitting advances the capture epoch without muting genuine continuation speech', async () => {
+test('a submitted answer locks capture through thinking and the next question playback', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const f = browserFixture();
   try {
     await f.client.start();
     f.ready();
-    f.audio(0, 0);
+    f.audio(0);
     const before = f.sent.length;
+    const oldEpoch = f.captureCommands.at(-1)!.epoch;
     f.server({ type: 'submitting', turn_id: 'current', text: '第一段回答' });
     const epoch = f.captureCommands.at(-1)!.epoch;
-    assert.equal(epoch, 1);
-    assert.equal(f.track.enabled, true);
-    f.vad('speech_start', 0);
-    f.audio(0.5, 0);
+    assert.ok(epoch > oldEpoch);
+    assert.equal(f.track.enabled, false);
+    f.vad('speech_start', oldEpoch);
+    f.audio(0.5, oldEpoch);
     assert.equal(
       f.sent.length,
       before,
@@ -248,8 +264,80 @@ test('submitting advances the capture epoch without muting genuine continuation 
     );
     f.vad('speech_start', epoch);
     f.audio(0.5, epoch);
-    assert.equal(JSON.parse(f.sent.at(-2) as string).type, 'speech_start');
+    assert.ok(new Uint8Array(f.sent.at(-1) as ArrayBuffer).every((value) => value === 0));
+    const answered = waitingInterview();
+    answered.version = 2;
+    answered.generation_status = 'pending';
+    answered.turns[0] = {
+      ...answered.turns[0],
+      answer_status: 'answered',
+      answer_text: '第一段回答',
+      revision: 1,
+    };
+    f.server({ type: 'interview', interview: answered });
+    f.server({ type: 'status', state: 'listening' });
+    assert.equal(
+      f.track.enabled,
+      false,
+      'an old listening event cannot reopen a submitted question',
+    );
+    f.server({ type: 'interview', interview: waitingInterview('next', 3) });
+    f.server({ type: 'status', state: 'listening' });
+    assert.equal(
+      f.track.enabled,
+      false,
+      'the next question is not answerable until its audio finishes',
+    );
+    f.server({ type: 'speech_start', speech_id: 'next-speech', turn_id: 'next', text: '下一题' });
+    f.server({ type: 'audio', speech_id: 'next-speech', pcm: 'AAA=' });
+    f.server({ type: 'speech_end', speech_id: 'next-speech' });
+    assert.equal(f.track.enabled, false);
+    f.sources[0].onended?.();
+    t.mock.timers.tick(300);
+    assert.equal(f.track.enabled, true);
+    f.audio(0.5);
     assert.ok(new Uint8Array(f.sent.at(-1) as ArrayBuffer).some((value) => value !== 0));
+  } finally {
+    f.restore();
+    t.mock.timers.reset();
+  }
+});
+
+test('short speech pauses keep one draft open but explicit submit immediately mutes and rejects a second commit', async () => {
+  const f = browserFixture();
+  try {
+    await f.client.start();
+    f.ready();
+    f.audio(0);
+    f.vad('speech_start');
+    f.vad('speech_end');
+    f.vad('speech_start');
+    f.audio(0.5);
+    assert.equal(f.track.enabled, true);
+    assert.ok(new Uint8Array(f.sent.at(-1) as ArrayBuffer).some((value) => value !== 0));
+    f.client.send({ type: 'commit' });
+    assert.equal(f.track.enabled, false);
+    f.client.send({ type: 'commit' });
+    f.vad('speech_start');
+    f.audio(0.5);
+    assert.equal(
+      f.sent.filter((event) => typeof event === 'string' && JSON.parse(event).type === 'commit')
+        .length,
+      1,
+    );
+    assert.ok(new Uint8Array(f.sent.at(-1) as ArrayBuffer).every((value) => value === 0));
+    f.server({
+      type: 'error',
+      code: 'voice_final_pending',
+      message: '请确认草稿',
+      retryable: true,
+    });
+    f.server({ type: 'status', state: 'listening' });
+    assert.equal(
+      f.track.enabled,
+      true,
+      'a still-unsubmitted draft can resume after final transcription times out',
+    );
   } finally {
     f.restore();
   }
@@ -456,7 +544,7 @@ test('interviewer playback mutes capture through local audio completion and rest
     await f.client.start();
     f.ready();
     f.audio(0);
-    f.server({ type: 'speech_start', speech_id: 's1', turn_id: 't1', text: '问题' });
+    f.server({ type: 'speech_start', speech_id: 's1', turn_id: 'current', text: '问题' });
     assert.equal(f.track.enabled, false);
     f.audio(0.5);
     f.vad('speech_start');
@@ -474,10 +562,10 @@ test('interviewer playback mutes capture through local audio completion and rest
     f.audio(0.5);
     assert.ok(new Uint8Array(f.sent.at(-1) as ArrayBuffer).some((v) => v !== 0));
     // New output supersedes an old cooldown; explicit mute survives automatic resume.
-    f.server({ type: 'speech_start', speech_id: 's2', turn_id: 't1', text: '重复' });
+    f.server({ type: 'speech_start', speech_id: 's2', turn_id: 'current', text: '重复' });
     f.client.setMuted(true);
     f.server({ type: 'speech_end', speech_id: 's2' });
-    f.server({ type: 'speech_start', speech_id: 's3', turn_id: 't1', text: '新问题' });
+    f.server({ type: 'speech_start', speech_id: 's3', turn_id: 'current', text: '新问题' });
     t.mock.timers.tick(1000);
     assert.equal(f.track.enabled, false);
     f.client.setMuted(false);
@@ -507,6 +595,38 @@ test('one-click voice start obtains microphone permission before starting the in
     assert.equal(f.hasSocket(), true);
   } finally {
     f.restore();
+  }
+});
+
+test('closing stops candidate capture while allowing queued closing audio to finish', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const f = browserFixture();
+  try {
+    await f.client.start();
+    f.ready();
+    f.audio(0);
+    f.client.enterClosing();
+    f.server({ type: 'speech_start', speech_id: 'closing', turn_id: 'last', text: '感谢参与。' });
+    f.server({ type: 'audio', speech_id: 'closing', pcm: 'AAA=' });
+    f.server({ type: 'speech_end', speech_id: 'closing' });
+    assert.equal(f.track.enabled, false);
+    assert.equal(f.stopped, false);
+    assert.equal(f.playing.at(-1), true);
+    f.sources[0].onended?.();
+    t.mock.timers.tick(300);
+    assert.equal(f.playing.at(-1), false);
+    assert.equal(f.track.enabled, false, 'closing must not reopen the microphone after playback');
+    assert.ok(
+      f.sent.some(
+        (v) =>
+          typeof v === 'string' &&
+          JSON.parse(v).type === 'playback' &&
+          JSON.parse(v).speech_id === 'closing',
+      ),
+    );
+  } finally {
+    f.restore();
+    t.mock.timers.reset();
   }
 });
 

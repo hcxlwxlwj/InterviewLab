@@ -21,6 +21,9 @@ export const scoringSnapshot = (snapshot: InterviewSnapshot): InterviewSnapshot 
         role_context: {
           job_id: snapshot.preparation_plan.role_context.job_id,
           job_title: snapshot.preparation_plan.role_context.job_title,
+          ...(snapshot.preparation_plan.role_context.career_stage
+            ? { career_stage: snapshot.preparation_plan.role_context.career_stage }
+            : {}),
           job_version: snapshot.preparation_plan.role_context.job_version,
           description: snapshot.preparation_plan.role_context.description,
           responsibilities: snapshot.preparation_plan.role_context.responsibilities,

@@ -100,6 +100,7 @@ export function planningRoleContext(config: InterviewConfig): InterviewRoleConte
   return {
     job_id: job.id,
     job_title: job.title,
+    career_stage: config.career_stage,
     job_version: job.version,
     description: job.description,
     responsibilities: [...job.responsibilities],

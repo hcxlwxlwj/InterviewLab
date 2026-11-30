@@ -48,6 +48,7 @@ export function createInterviewRuntime(
     agent,
     {
       prepare: options.onFinalize ? undefined : (tx, state) => reports.prepare(tx, state),
+      interviewFeedback: state => reports.interviewFeedback(state),
       seal: options.onFinalize ?? ((tx, state) => reports.seal(tx, state)),
       erase: (tx, owner, id) => reports.erase(tx, owner, id),
     },
@@ -64,7 +65,7 @@ export function createInterviewRuntime(
       request: (identity,id,body,key) => preparation.request(identity,id,body,key),
     },
   );
-  const preparation=createInterviewPreparation(database,config,content,materials,resumeAnalysis,models);
+  const preparation=createInterviewPreparation(database,config,content,materials,resumeAnalysis,models,realtimeKnowledge);
   const reports = createReportsService(database, interviews, agent);
   return {
     agent,

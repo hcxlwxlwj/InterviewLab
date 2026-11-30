@@ -38,7 +38,7 @@ export default function Home() {
                   <i />
                 </span>
                 <strong>前端开发 · 专业面</strong>
-                <span>界面预览</span>
+                <span>面试示例</span>
               </div>
               <div className="product-preview-body">
                 <div className="product-question-list">
@@ -68,11 +68,6 @@ export default function Home() {
                 <br />
                 让面试更从容。
               </h1>
-              <p>
-                从自己的项目出发，练习表达与追问。
-                <br />
-                为实习和校招，认真准备一次。
-              </p>
               <div className="hero-actions">
                 <Button asChild>
                   <Link href="/interview/setup">
@@ -173,11 +168,6 @@ export default function Home() {
                 <br />
                 下次就能更具体。
               </h2>
-              <p>
-                把问题、原回答和复盘依据放在一起。
-                <br />
-                先找到一个缺口，再针对同一道题重新练习。
-              </p>
               <Link className="text-link" href="/me/interviews">
                 查看我的面试记录
                 <ArrowRight size={17} />
@@ -189,7 +179,7 @@ export default function Home() {
                   <span className="status-dot" />
                   面试复盘
                 </span>
-                <span className="badge badge-peach">合成示例</span>
+                <span className="badge badge-peach">示例报告</span>
               </div>
               <div className="preview-question">
                 <span className="muted small">01 / 项目经历</span>
@@ -246,16 +236,16 @@ export default function Home() {
                 a: '可以。课程项目、竞赛、科研和毕设都可以作为练习材料。重点是讲清自己的职责、行动与技术选择，不要求商业收益或上线规模。',
               },
               {
-                q: '现在可以使用语音和上传简历吗？',
-                a: '目前支持登录后的真实 AI 文字面试与复盘。语音、文件上传和简历维护暂未开放，不采集音视频。',
+                q: '面试可以用哪些方式作答？',
+                a: '可以选择语音面试或视频面试。面试中遇到麦克风问题，可以在同一场面试里改用打字回答。',
               },
               {
                 q: '报告能代表我的面试水平吗？',
-                a: '报告仅依据本次回答提供 AI 参考反馈，不代表专业能力认证。首页的合成案例只说明界面，不属于你的账号记录。',
+                a: '报告只评价本场回答。你可以对照原话，看看哪些地方讲清楚了、哪些还可以展开。',
               },
               {
                 q: '练习记录会保存多久？',
-                a: '真实面试记录保存在当前账号中，退出登录或关闭标签页不会清除。可在面试记录中主动删除；简历等个人材料维护暂未开放。',
+                a: '退出登录后，记录仍会保留。你可以在「面试记录」中删除。',
               },
             ].map((f) => (
               <details key={f.q}>

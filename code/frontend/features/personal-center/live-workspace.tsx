@@ -20,7 +20,6 @@ export default function AccountOverview() {
           <h1>
             {state.status === 'signed_in' ? `${state.session.user.name}，欢迎回来` : '练习概览'}
           </h1>
-          <p>接着上次的经历，再练得具体一点。</p>
         </div>
         <Button asChild>
           <Link href="/interview/setup">
@@ -33,7 +32,6 @@ export default function AccountOverview() {
           <FileText size={24} />
           <div>
             <h2>准备简历</h2>
-            <p>整理经历，明确个人贡献</p>
           </div>
           <ArrowRight size={18} />
         </Link>
@@ -41,7 +39,6 @@ export default function AccountOverview() {
           <ChartNoAxesCombined size={24} />
           <div>
             <h2>查看成长画像</h2>
-            <p>比较同一岗位的练习表现</p>
           </div>
           <ArrowRight size={18} />
         </Link>
@@ -59,7 +56,6 @@ export default function AccountOverview() {
           (!resource.value.items.length ? (
             <EmptyState
               title="从第一次练习开始"
-              description="完成后，可以在这里回看对话与报告。"
               href="/interview/setup"
               action="开始面试"
             />

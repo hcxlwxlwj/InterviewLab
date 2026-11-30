@@ -1,4 +1,4 @@
-import type { VoiceClientEvent, VoiceServerEvent } from '@interviewlab/core';
+import type { Interview, VoiceClientEvent, VoiceServerEvent } from '@interviewlab/core';
 import { apiVoiceSocket } from '../../../lib/api/http';
 import { VoicePlayback } from './playback';
 import {
@@ -19,6 +19,14 @@ export class RealtimeVoiceClient {
   private ready = false;
   private muted = false;
   private outputActive = false;
+  private view?: Interview;
+  private currentTurn: string | null = null;
+  private submittedTurn: string | null = null;
+  private commitRequested = false;
+  private generationBlocked = false;
+  private questionPending = false;
+  private speechTurn: string | null = null;
+  private inputAllowed = false;
   private resumeCapture?: ReturnType<typeof setTimeout>;
   private aliveTimer?: ReturnType<typeof setInterval>;
   private timeout?: ReturnType<typeof setTimeout>;
@@ -38,6 +46,7 @@ export class RealtimeVoiceClient {
     private readonly playing: (value: boolean) => void,
     private readonly disconnected: () => void,
     private readonly activity: (speaking: boolean) => void = () => {},
+    private readonly availability: (enabled: boolean) => void = () => {},
   ) {}
   /** Legacy callers still receive control before server/capture readiness events arrive. */
   async start(beforeConnect?: () => Promise<void>) {
@@ -130,10 +139,12 @@ export class RealtimeVoiceClient {
               return;
             }
             socket.send(
-              this.muted || this.outputActive ? new ArrayBuffer(data.pcm.byteLength) : data.pcm,
+              this.muted || this.outputActive || !this.inputAllowed
+                ? new ArrayBuffer(data.pcm.byteLength)
+                : data.pcm,
             );
           } else {
-            if (this.muted || this.outputActive) return;
+            if (this.muted || this.outputActive || !this.inputAllowed) return;
             this.activity(data.type === 'speech_start');
             this.send({ type: data.type });
           }
@@ -170,6 +181,7 @@ export class RealtimeVoiceClient {
     if (beforeConnect) await beforeConnect();
     if (this.closed) throw new Error('语音连接已取消。');
     const socket = (this.socket = apiVoiceSocket(`/interviews/${this.id}/voice`));
+    this.applyCaptureState();
     this.timeout = setTimeout(() => this.fail('语音连接超时，请重试或使用文字。'), 15000);
     socket.onmessage = ({ data }) => {
       if (this.closed || typeof data !== 'string') return;
@@ -189,13 +201,37 @@ export class RealtimeVoiceClient {
           this.disconnected();
           return;
         }
-        if (event.type === 'speech_start') this.playback?.start(event.speech_id);
+        if (event.type === 'interview') this.acceptInterview(event.interview);
+        if (event.type === 'status') {
+          this.generationBlocked = event.state !== 'listening';
+          if (event.state === 'listening' && this.submittedTurn !== this.currentTurn)
+            this.commitRequested = false;
+          this.updateInput();
+        }
+        if (
+          event.type === 'error' &&
+          event.code === 'voice_final_pending' &&
+          this.view?.turns.at(-1)?.answer_status === 'waiting'
+        ) {
+          this.commitRequested = false;
+          this.updateInput();
+        }
+        if (event.type === 'speech_start') {
+          this.speechTurn = event.turn_id;
+          this.questionPending = true;
+          this.playback?.start(event.speech_id);
+        }
+        if (event.type === 'error' && event.code === 'voice_tts_failed') {
+          this.questionPending = false;
+          this.updateInput();
+        }
         if (event.type === 'audio') this.playback?.append(event.speech_id, event.pcm);
         if (event.type === 'speech_end') this.playback?.finish(event.speech_id);
         if (event.type === 'interrupted') this.playback?.interrupt(event.speech_id);
         if (event.type === 'submitting') {
-          this.resetCapture();
-          this.activity(false);
+          this.submittedTurn = event.turn_id;
+          this.commitRequested = true;
+          this.updateInput();
         }
         this.event(event);
       } catch {
@@ -209,7 +245,7 @@ export class RealtimeVoiceClient {
         this.disconnected();
       }
     };
-    socket.onerror = () => this.fail('语音连接失败，请检查后端状态或重新连接。');
+    socket.onerror = () => this.fail('语音连接失败，请重试或改用打字。');
     this.aliveTimer = setInterval(() => this.send({ type: 'ping' }), 5000);
   }
   private rejectPending(error: Error) {
@@ -228,21 +264,56 @@ export class RealtimeVoiceClient {
     }
   }
   send(event: VoiceClientEvent) {
+    if (event.type === 'commit') {
+      if (!this.inputAllowed || this.outputActive) return;
+      this.commitRequested = true;
+      this.updateInput();
+    }
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(event));
   }
   getOutputLevel() {
     return this.playback?.getLevel() ?? 0;
   }
-  interrupt() {
-    this.playback?.stop(true);
-    this.send({ type: 'interrupt' });
+  /** Stop microphone capture while letting the committed closing speech drain locally. */
+  enterClosing() {
+    this.setMuted(true);
+  }
+  private acceptInterview(view: Interview) {
+    if (this.view && this.view.version > view.version) return;
+    const turn = view.turns.at(-1);
+    if (turn?.id !== this.currentTurn) {
+      this.questionPending = this.currentTurn !== null;
+      this.currentTurn = turn?.id ?? null;
+      this.submittedTurn = null;
+      this.commitRequested = false;
+    }
+    this.view = view;
+    this.generationBlocked = view.generation_status === 'pending';
+    this.updateInput();
+  }
+  private updateInput() {
+    const turn = this.view?.turns.at(-1);
+    const allowed =
+      this.view?.status === 'in_progress' &&
+      turn?.answer_status === 'waiting' &&
+      this.submittedTurn !== turn.id &&
+      !this.commitRequested &&
+      !this.generationBlocked &&
+      !this.questionPending;
+    if (allowed === this.inputAllowed) return;
+    this.inputAllowed = allowed;
+    this.applyCaptureState();
+    this.availability(allowed && !this.outputActive);
+    if (!allowed) this.activity(false);
   }
   private onPlaybackState(playing: boolean) {
     if (this.closed) return;
     clearTimeout(this.resumeCapture);
     if (playing) {
       this.outputActive = true;
+      this.updateInput();
       this.applyCaptureState();
+      this.availability(false);
       this.activity(false);
       this.playing(true);
     } else {
@@ -251,14 +322,17 @@ export class RealtimeVoiceClient {
       this.resumeCapture = setTimeout(() => {
         if (this.closed) return;
         this.outputActive = false;
+        if (this.speechTurn === this.currentTurn) this.questionPending = false;
+        this.updateInput();
         this.applyCaptureState();
+        this.availability(this.inputAllowed);
         this.playing(false);
       }, 300);
     }
   }
   private applyCaptureState() {
     this.media?.getAudioTracks().forEach((track) => {
-      track.enabled = !this.muted && !this.outputActive;
+      track.enabled = !this.muted && !this.outputActive && this.inputAllowed;
     });
     this.resetCapture();
   }
