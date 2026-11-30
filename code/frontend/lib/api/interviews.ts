@@ -1,5 +1,6 @@
 import type {
   Interview,
+  InterviewActivity,
   InterviewProfiles,
   InterviewConfig,
   InterviewReport,
@@ -31,6 +32,13 @@ export const interviewsApi = {
     apiRequest<PageResult<Interview>>(`/interviews${query}`, { signal }),
   read: (id: string, signal?: AbortSignal) =>
     apiRequest<Interview>(`/interviews/${id}`, { signal }),
+  activity: (id: string, body: InterviewActivity, signal?: AbortSignal) =>
+    apiRequest<void>(`/interviews/${id}/activity`, {
+      method: 'POST',
+      body,
+      signal,
+      timeoutMs: 4000,
+    }),
   create: (configuration: InterviewConfig, key: string) =>
     apiRequest<Interview>('/interviews', {
       method: 'POST',

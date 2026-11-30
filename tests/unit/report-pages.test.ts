@@ -87,7 +87,7 @@ test('report summary keeps terminal failures, explicit legacy generation and una
     [{ summary_status: 'failed' }, /整场总结生成失败/, true],
     [{ summary_status: undefined }, /整场总结尚未生成/, true],
     [{ summary_status: 'not_applicable' }, /没有足够的评价证据/, false],
-    [{ summary_status: 'pending' }, /逐题分析完成后整理整场总结/, false],
+    [{ summary_status: 'pending' }, /正在整理整场总结与跨题评语/, false],
   ];
   for (const [state, message, retryable] of cases) {
     const html = renderToStaticMarkup(
@@ -246,13 +246,17 @@ test('complete report pages preserve real zero scores, insufficient evidence and
     [
       report({ status: 'generating', summary_status: 'pending' }),
       false,
-      /逐题分析完成后整理整场总结/,
+      /正在整理整场总结与跨题评语/,
     ],
   ];
   for (const [value, scored, message] of cases) {
     const html = renderToStaticMarkup(
       React.createElement(ReportOverview, {
-        interview: interview({ id: 'original', job_title: '前端实习', parent_interview_id: null }),
+        interview: interview({
+          id: 'original',
+          job_title: '数据分析师实习',
+          parent_interview_id: null,
+        }),
         report: value,
         busy: false,
         onRetrySummary: noop,
@@ -261,14 +265,15 @@ test('complete report pages preserve real zero scores, insufficient evidence and
       }),
     );
     assert.match(html, /面试分析报告/);
-    assert.match(html, /前端实习/);
+    assert.match(html, /数据分析师实习/);
     assert.match(html, /读取失败后保留已保存结果/);
     assert.match(html, /href="\/reports\/original\/practice"/);
     assert.match(html, /导出报告/);
-    assert.match(html, /未经人工校准/);
+    assert.doesNotMatch(html, /未经人工校准/);
     assert.match(html, message);
     assert.equal(html.includes('能力雷达图'), scored);
     if (scored) {
+      assert.match(html, /查看维度评语和回答原文/);
       assert.match(html, /aria-label="综合得分：0"/);
       assert.match(html, /第1题 0 分/);
       assert.ok(!html.includes('本场回答不足以形成综合评分'));

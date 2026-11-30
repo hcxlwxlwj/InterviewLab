@@ -9,7 +9,7 @@ import { Button } from '../../components/ui/button';
 import { ApiClientError } from '../../lib/api/http';
 import { interviewsApi } from '../../lib/api/interviews';
 import { SessionGate, useLiveCommand, useLiveResource } from './common';
-import { reportDisplayState, reportRetryScope, type ReportDisplayState } from './report-progress';
+import { reportDisplayState, reportRetryScope, useReportWaiting, type ReportDisplayState } from './report-progress';
 import { analysisPresentation } from './analysis-state';
 import { TransitionScreen } from './transition-screen';
 
@@ -157,13 +157,14 @@ function AnalysisBody({ id }: { id: string }) {
     { retryReadErrors: true },
   );
   const data = resource.value;
+  const waiting = useReportWaiting(data?.interview ?? null, data?.report ?? null);
   useEffect(() => {
     if (!data) return;
     if (!['completed', 'failed'].includes(data.interview.status))
       router.replace(liveInterviewPath(data.interview));
-    else if (['ready', 'empty'].includes(reportDisplayState(data.report)))
+    else if (!waiting)
       router.replace(`/reports/${id}`);
-  }, [data, id, router]);
+  }, [data, id, router, waiting]);
   return (
     <AnalysisWaiting
       id={id}

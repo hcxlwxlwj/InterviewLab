@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { ServiceError } from '../../../../foundation/errors';
 import { checkedGraph } from '../../../../foundation/agent/graph';
+import { modelFailure } from '../../../../foundation/agent/model';
 import type { BackendConfig } from '../../../../foundation/config';
 
 // 有界图编排：准备上下文、执行工具并验证可发布结果。
@@ -30,7 +31,7 @@ export function createReportAgent(
   const cancelled =
     (signal: AbortSignal) =>
     (error: unknown): never => {
-      if (signal.aborted) throw new ServiceError('cancelled', 502, '任务已取消', true);
+      if (signal.aborted) throw new ServiceError('task_cancelled', 409, '任务已取消');
       throw error;
     };
 
@@ -127,7 +128,7 @@ export function createModelAnalysis(
   ): Promise<T> {
     if (!available) throw new ServiceError('capability_unavailable', 501, '模型尚未配置');
     const started = Date.now();
-    const timeout = AbortSignal.timeout(config.LLM_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(kind === 'summarize' ? config.REPORT_SUMMARY_TIMEOUT_MS : config.LLM_TIMEOUT_MS);
     let code = 'ok';
     let usage: unknown;
     try {
@@ -177,7 +178,7 @@ export function createModelAnalysis(
           }),
         },
       );
-      if (!response.ok) throw new ServiceError('provider_error', 502, '模型服务请求失败', true);
+      if (!response.ok) throw modelFailure({ status: response.status }, signal);
       const declaredLength = Number(response.headers.get('content-length'));
       if (declaredLength > 262144) throw new Error('oversized');
       const reader = response.body?.getReader();
@@ -218,19 +219,15 @@ export function createModelAnalysis(
             .map((issue) => ({ path: issue.path.join('.'), code: issue.code }))
             .slice(0, 8),
         });
-      code = signal.aborted
-        ? 'cancelled'
+      const failure = signal.aborted
+        ? new ServiceError('task_cancelled', 409, '任务已取消')
         : timeout.aborted
-          ? 'provider_timeout'
+          ? new ServiceError('provider_timeout', 502, '模型响应超时', true)
           : error instanceof ServiceError
-            ? error.code
-            : 'invalid_model_output';
-      throw new ServiceError(
-        code,
-        502,
-        code === 'provider_timeout' ? '模型响应超时' : '模型输出或服务不可用',
-        true,
-      );
+            ? error
+            : new ServiceError('invalid_model_output', 502, '模型输出未通过校验', true);
+      code = failure.code;
+      throw failure;
     } finally {
       log({
         invocation_id: randomUUID(),

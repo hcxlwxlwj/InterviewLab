@@ -143,8 +143,15 @@ export async function runTask(
           ? 'task_timeout'
           : 'task_failed';
     const result = await database.pool.query(
-      "UPDATE tasks SET status=CASE WHEN $3='task_cancelled' THEN 'cancelled' ELSE 'failed' END,error_code=$3,execution_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 AND execution_token=$2 AND status='running' RETURNING attempts,max_attempts",
-      [id, token, code],
+      "UPDATE tasks SET status=CASE WHEN $3='task_cancelled' THEN 'cancelled' ELSE 'failed' END,error_code=$3,max_attempts=CASE WHEN $4 THEN attempts ELSE max_attempts END,execution_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 AND execution_token=$2 AND status='running' RETURNING attempts,max_attempts",
+      [
+        id,
+        token,
+        code,
+        ['provider_authentication', 'provider_configuration', 'capability_unavailable'].includes(
+          code,
+        ),
+      ],
     );
     const row = result.rows[0];
     if (row && code !== 'task_cancelled' && row.attempts < row.max_attempts)

@@ -42,7 +42,7 @@ export function AccountAccess({ children }: { children: React.ReactNode }) {
       <>
         <Header />
         <main id="main-content" className="container section">
-          <p role="alert">无法确认登录状态，业务内容暂不可用。</p>
+          <p role="alert">暂时无法读取登录状态。</p>
           <Button onClick={() => void refresh()}>重新连接</Button>
         </main>
       </>
@@ -88,7 +88,6 @@ export function AccountAccess({ children }: { children: React.ReactNode }) {
           if (!open) setTarget(null);
         }}
         title="登录或注册"
-        description="登录后使用当前账号的真实面试和记录。"
       >
         {state.status === 'loading' ? <Loading /> : <AuthForm />}
       </Modal>

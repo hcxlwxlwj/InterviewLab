@@ -40,7 +40,6 @@ export function InterviewerAvatar({
         <strong>技术面试官</strong>
         <span>{status}</span>
       </div>
-      <span className="video-room-tile-label">数字人 · 中文男声</span>
     </div>
   );
 }

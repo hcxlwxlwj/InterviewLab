@@ -9,6 +9,7 @@ import type { Database, Transaction } from '../../database/connection';
 import { inputDigest, withIdempotency } from '../../foundation/idempotency';
 import { ServiceError } from '../../foundation/errors';
 import { enqueueTask, type TaskRow } from '../../tasks/service';
+import { observeSpeechExpression } from './speech-expression';
 import type { TaskHandler } from '../../tasks/runner';
 import type { ReportAnalysis } from './agent/core/tools';
 import { assertEvaluation, assertSummary } from './agent/core/guardrails';
@@ -247,10 +248,11 @@ export function createReportsService(
         report.advice_status = 'failed';
     }
     if (row.summary_task_id) report.task_ids.push(row.summary_task_id);
+    report.speech_expression = observeSpeechExpression(state.view.turns);
     return report;
   }
   async function queueAdvice(tx: Transaction, state: InterviewState, report: InterviewReport) {
-    if (!agent.suggest || report.advice_task_id || !report.evaluations.length) return;
+    if (!agent.suggest || report.advice_status === 'ready' || report.advice_task_id || !report.evaluations.length) return;
     if (
       report.evaluations.every(
         (e) =>
@@ -578,7 +580,7 @@ export function createReportsService(
           ...value,
           limitations: [
             ...new Set([
-              '仅依据本次文字回答；经历事实来自用户陈述，未经独立核验。',
+              '依据本次已提交的回答；经历事实来自用户当场陈述。',
               ...(next.is_partial
                 ? ['本场或部分题目分析不完整，总结仅覆盖已成功分析的回答。']
                 : []),
@@ -653,6 +655,42 @@ export function createReportsService(
       repository.eraseReports(tx.client, owner, id),
     get,
     prepare,
+    async interviewFeedback(state: InterviewState) {
+      const values = await repository.completedInterviewEvaluations(
+        database.pool,
+        state.owner,
+        state.view.id,
+      );
+      return state.view.turns.flatMap((turn) => {
+        const evaluation = values.find(
+          (e) => e.turn_id === turn.id && e.revision === turn.revision,
+        );
+        if (!evaluation || turn.answer_status !== 'answered') return [];
+        const assessment = evaluation.response_assessments?.find(
+          (a) => a.turn_id === turn.id && a.revision === turn.revision,
+        );
+        if (!assessment) return [];
+        const gap = evaluation.gaps.find((g) =>
+          g.evidence_refs.some((ref) => ref.turn_id === turn.id && ref.revision === turn.revision),
+        );
+        const evidence =
+          gap?.evidence_refs ??
+          evaluation.feedback_assessments?.flatMap((a) => a.evidence_refs) ??
+          [];
+        const quote = evidence.find(
+          (ref) => ref.turn_id === turn.id && ref.revision === turn.revision,
+        )?.quote;
+        return [
+          {
+            turn_id: turn.id,
+            revision: turn.revision,
+            dimensions: assessment.question_scope.dimensions,
+            ...(gap && quote ? { gap: gap.text } : {}),
+            ...(quote ? { quote: quote.slice(0, 150) } : {}),
+          },
+        ];
+      });
+    },
     async isEvaluationCancelled(task: Readonly<TaskRow>) {
       const input = task.payload as {
         interview_id: string;
@@ -736,12 +774,13 @@ export function createReportsService(
             if (report.summary_status === 'ready' || !report.evaluations.length) return { id };
           } else if (!report.missing_turn_ids.length && row.status !== 'failed') return { id };
           const version = row.version + 1;
+          const keepAdvice = body.scope === 'summary' && report.advice_status === 'ready';
           const next = {
             ...report,
             version,
-            advice_task_id: undefined,
-            advice_status: undefined,
-            next_steps: undefined,
+            advice_task_id: keepAdvice ? report.advice_task_id : undefined,
+            advice_status: keepAdvice ? report.advice_status : undefined,
+            next_steps: keepAdvice ? report.next_steps : undefined,
             summary: null,
             summary_status: 'pending' as const,
             status: 'pending' as const,

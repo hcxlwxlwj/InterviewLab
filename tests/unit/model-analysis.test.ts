@@ -170,7 +170,7 @@ test('timeout and user cancellation reach fetch and are distinguished', async ()
     const controller = new AbortController();
     const promise = agent.evaluate(probeTurn, snapshot, controller.signal, false);
     controller.abort();
-    await assert.rejects(promise, (e: ServiceError) => e.code === 'cancelled');
+    await assert.rejects(promise, (e: ServiceError) => e.code === 'task_cancelled');
   } finally {
     clearTimeout(keepAlive);
   }

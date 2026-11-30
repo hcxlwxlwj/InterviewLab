@@ -79,7 +79,7 @@ async function main() {
         difficulty: '基础',
         duration_minutes: 10,
         interviewer_style: '标准',
-        interaction_mode: 'text_fallback',
+        interaction_mode: 'realtime_voice',
       };
       const k = { ...(await knowledge.read(c)), content_version: release };
       const begin = performance.now();

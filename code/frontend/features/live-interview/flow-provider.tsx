@@ -32,7 +32,7 @@ const initial: FlowState = {
 type Binding = {
   id: string;
   draft: string;
-  onDraft: (text: string) => void;
+  onDraft: (text: string, turnId?: string) => void;
   onView: (view: Interview) => void;
 };
 
@@ -72,9 +72,9 @@ export function InterviewFlowProvider({ children }: { children: ReactNode }) {
           }
         : state.view,
     draft,
-    onDraft: (text) => {
-      setDraft(text);
-      binding.current?.onDraft(text);
+    onDraft: (text, turnId) => {
+      if (!turnId || current.current.view?.turns.at(-1)?.id === turnId) setDraft(text);
+      binding.current?.onDraft(text, turnId);
     },
     onView: accept,
   });

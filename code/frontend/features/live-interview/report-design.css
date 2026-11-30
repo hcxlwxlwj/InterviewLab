@@ -3,6 +3,12 @@
   display: grid;
   gap: 24px;
 }
+
+.dimension-review { margin-top: 1rem; text-align: left; }
+.dimension-review summary { cursor: pointer; }
+.dimension-review article { margin-top: 1rem; }
+.dimension-review .report-insight-link { display: block; text-align: left; white-space: normal; }
+
 .real-report-page .report-modules .panel {
   padding: 28px;
   border-radius: 20px;
@@ -1667,4 +1673,40 @@
     grid-column: 1 / -1;
     line-height: 1.8;
   }
+}
+
+.report-module-pending {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  color: var(--muted-foreground, #625d57);
+  font-size: .875rem;
+}
+.speech-expression > p, .speech-expression small { color: #53686a; }
+.speech-expression article { border-top: 1px solid #dae5e1; padding: .85rem 0; }
+.speech-expression summary { cursor: pointer; }
+.speech-expression summary > span:first-child { display: inline-block; min-width: 8rem; }
+.speech-frequency { display: inline-block; width: min(22vw, 12rem); height: .45rem; margin-inline: .75rem; vertical-align: middle; background: #e7efec; border-radius: 1rem; }
+.speech-frequency i { display: block; height: 100%; border-radius: inherit; background: #548879; }
+.speech-expression blockquote { border-inline-start: 3px solid #a9c6bb; padding-inline-start: .8rem; margin: .75rem 0; overflow-wrap: anywhere; }
+.speech-expression .speech-tip { margin: .45rem 0 0; }
+@media (max-width: 540px) {
+  .speech-expression summary > span:first-child { min-width: 0; }
+  .speech-frequency { width: 12vw; margin-inline: .45rem; }
+}
+.report-module-pending::before {
+  content: '';
+  flex: 0 0 2.75rem;
+  height: .3rem;
+  border-radius: 1rem;
+  background: linear-gradient(100deg, #eddfd3 30%, #c47752 50%, #eddfd3 70%);
+  background-size: 240% 100%;
+  animation: report-module-flow 1.8s ease-in-out infinite;
+}
+@keyframes report-module-flow {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .report-module-pending::before { animation: none; }
 }

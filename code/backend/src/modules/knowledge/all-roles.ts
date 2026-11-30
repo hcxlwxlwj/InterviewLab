@@ -190,22 +190,25 @@ export function createAllRoleKnowledge(config: BackendConfig): InterviewKnowledg
   function prefetch(c: InterviewConfig, k: InterviewKnowledge, m?: InterviewMemory | null) {
     const goals = focus(k, m),
       id = key(c, k, goals);
-    if (prefetched.has(id)) return;
+    const prior = prefetched.get(id);
+    if (prior) return prior;
     if (prefetched.size >= 100) prefetched.delete(prefetched.keys().next().value!);
     // Only public goal/role text enters this shared cache, never resume or answer content.
     const query = [
       getJob(c.job)?.title,
       ...COMPETENCIES.filter((g) => goals.includes(g.id)).map((g) => g.evidence_wanted),
     ].join(' ');
-    prefetched.set(
-      id,
-      retrieve(c, k, goals, query).catch(() => empty(k, '知识预取失败，使用岗位上下文')),
+    const result = retrieve(c, k, goals, query).catch(() =>
+      empty(k, '知识预取失败，使用岗位上下文'),
     );
+    prefetched.set(id, result);
+    return result;
   }
   return {
     enabled: true,
     read,
     prefetch,
+    prepareContext: prefetch,
     search: retrieve,
     async profiles(c) {
       const job = getJob(c.job);
@@ -219,12 +222,16 @@ export function createAllRoleKnowledge(config: BackendConfig): InterviewKnowledg
         ),
       };
     },
-    async context(c, k, m, answer, signal) {
-      prefetch(c, k, m);
+    async context(c, k, m, answer, signal, prepared) {
+      const goals = focus(k, m);
+      const usable =
+        prepared?.release === k.content_version &&
+        prepared.chunks.some((chunk) => chunk.goals.some((goal) => goals.includes(goal)));
+      const initial = usable ? Promise.resolve(prepared) : prefetch(c, k, m);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const started = performance.now();
       let result = await Promise.race([
-        prefetched.get(key(c, k, focus(k, m)))!,
+        initial,
         new Promise<InterviewRetrieval>((r) => {
           timer = setTimeout(() => r(empty(k, '知识预取超出实时预算')), 300);
         }),

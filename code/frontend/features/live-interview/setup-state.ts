@@ -1,3 +1,4 @@
+import { configForNewInterview } from '@interviewlab/core';
 import type {
   InterviewConfig,
   JobTemplate,
@@ -47,22 +48,23 @@ export function initialInterviewConfiguration(
   job: JobTemplate,
   restored: InterviewConfig | null,
 ): InterviewConfig {
-  if (restored?.job === job.id)
+  const previous = restored && configForNewInterview(restored);
+  if (previous?.job === job.id)
     return {
-      ...restored,
-      career_stage: job.stages.includes(restored.career_stage)
-        ? restored.career_stage
+      ...previous,
+      career_stage: job.stages.includes(previous.career_stage)
+        ? previous.career_stage
         : job.stages[0],
     };
   return selectInterviewJob(
-    restored ?? {
+    previous ?? {
       job: job.id,
       career_stage: 'internship',
       interview_type: 'technical_qa',
       difficulty: '基础',
       duration_minutes: 10,
       interviewer_style: '标准',
-      interaction_mode: 'text_fallback',
+      interaction_mode: 'realtime_voice',
     },
     job,
   );

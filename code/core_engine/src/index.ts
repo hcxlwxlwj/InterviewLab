@@ -20,3 +20,4 @@ export * from './question-scoring';
 export * from './performance-profile';
 export * from './interview-policy';
 export * from './interview-response';
+export * from './interview-lifecycle';

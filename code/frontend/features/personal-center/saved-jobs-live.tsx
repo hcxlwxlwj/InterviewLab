@@ -28,7 +28,6 @@ export default function SavedJobs() {
       <header className="personal-page-header">
         <div>
           <h1>目标岗位</h1>
-          <p>收藏感兴趣的方向，随时开始针对练习。</p>
         </div>
         <Button variant="outline" asChild>
           <Link href="/jobs">
@@ -45,7 +44,6 @@ export default function SavedJobs() {
             <Bookmark size={42} />
           </span>
           <h2>把感兴趣的岗位放在这里</h2>
-          <p>在岗位库收藏一个方向，下次就能直接开始练习。</p>
           <Button asChild>
             <Link href="/jobs">
               去发现岗位

@@ -10,13 +10,38 @@ import { ServiceError } from '../../../../foundation/errors';
 export function initialMemory(): InterviewMemory {
   return { version: 0, focus: null, observations: [], claims: [], asked_intents: [] };
 }
+export function reconcileMemory(
+  memory: InterviewMemory | null,
+  turns: InterviewTurn[],
+): InterviewMemory | null {
+  if (!memory) return null;
+  const last = turns.at(-1);
+  const correction =
+    /更正|纠正|刚才.{0,8}(?:说错|说得不对)|不是我|并非我|我(?:没|没有|未)(?:参与|负责)/.test(
+      last?.answer_text ?? '',
+    );
+  const valid = (row: { evidence_refs: InterviewMemory['claims'][number]['evidence_refs'] }) =>
+    row.evidence_refs.every((ref) => evidenceMatches(ref, turns));
+  return {
+    ...memory,
+    // Disputed earlier extracts are omitted from working memory; original answers remain intact.
+    claims: memory.claims.filter(
+      (claim) =>
+        valid(claim) &&
+        (!correction || claim.evidence_refs.every((ref) => ref.turn_id === last?.id)),
+    ),
+    observations: memory.observations.filter(
+      (row) => valid(row) && !(correction && row.goal === 'contribution'),
+    ),
+  };
+}
 export function applyMemory(
   memory: InterviewMemory | null,
   delta: InterviewMemoryDelta,
   snapshot: InterviewSnapshot,
   turns: InterviewTurn[],
 ): InterviewMemory {
-  const base = memory ?? initialMemory();
+  const base = reconcileMemory(memory, turns) ?? initialMemory();
   const goals = new Set(snapshot.knowledge.agent_release?.competencies.map((g) => g.id) ?? []);
   if (!goals.has(delta.focus) || delta.observations.some((x) => !goals.has(x.goal)))
     throw new ServiceError('invalid_model_output', 502, '观察目标不可用');
