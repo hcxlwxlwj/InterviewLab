@@ -1016,7 +1016,10 @@ export function createStreamingAgent<T extends Pick<InterviewTurnAgent, 'availab
       let code = 'ok';
       let usage: Record<string, number> | undefined;
       let usedChunks = context.retrieval.chunks;
-      const timeout = AbortSignal.any([signal, AbortSignal.timeout(config.LLM_TIMEOUT_MS)]);
+      const timeout = AbortSignal.any([
+        signal,
+        AbortSignal.timeout(config.INTERVIEW_ADVANCE_TIMEOUT_MS ?? config.LLM_TIMEOUT_MS),
+      ]);
       let plan: AdvancePlan | undefined;
       try {
         plan = prepareAdvancePlan(interview, snapshot, context);
@@ -1106,6 +1109,24 @@ export function createStreamingAgent<T extends Pick<InterviewTurnAgent, 'availab
             : error instanceof ServiceError
               ? error.code
               : 'invalid_model_output';
+        // A slow provider must not consume a second full timeout. Recover once,
+        // from already checked goals and boundaries, instead of retrying the model.
+        if (!repair && !signal.aborted && timeout.aborted && plan) {
+          const result = recoverAdvance(
+            plan,
+            createAdvanceSchemas(plan, clarify),
+            clarify,
+            'provider_timeout',
+          );
+          code = 'recovered:provider_timeout';
+          log({
+            task: 'advance_recovery',
+            code: 'provider_timeout',
+            action: result.action,
+            reason: 'timeout_fast_path',
+          });
+          return result;
+        }
         const failure = signal.aborted
           ? new ServiceError('task_cancelled', 409, '面试推进已取消')
           : timeout.aborted

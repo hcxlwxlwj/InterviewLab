@@ -141,7 +141,7 @@ function VoiceConnection({ voice, disabled }: VoiceControlsProps) {
         </Button>
       )}
       <p className="voice-call-consent">
-        开始语音面试时请求麦克风权限，音频实时发送至火山引擎识别。本站保存转写和声音统计，不保存原始录音。
+        开始语音面试时请求麦克风权限，音频实时发送至语音识别服务。本站保存转写和声音统计，不保存原始录音。
       </p>
       {voice.capabilities?.reason && <p className="field-help">{voice.capabilities.reason}</p>}
     </>

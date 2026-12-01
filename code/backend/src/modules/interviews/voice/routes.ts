@@ -53,7 +53,7 @@ export function registerVoiceRoutes(
   const capabilities = (): VoiceCapabilities => ({
     available: config.VOICE_ENABLED && provider.available,
     reason: !config.VOICE_ENABLED
-      ? '实时语音尚未开启，请先配置火山引擎语音服务。'
+      ? '实时语音尚未开启，请先配置语音识别服务。'
       : !provider.available
         ? '语音服务尚未配置完整，请配置 ASR 和 TTS 密钥后重启后端。'
         : null,

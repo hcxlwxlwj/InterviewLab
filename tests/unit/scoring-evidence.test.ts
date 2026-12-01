@@ -773,3 +773,25 @@ test('single-topic reuse preserves existing strengths and retry ownership, and n
   const greetingValue = await evaluate(hello, wire([greeting]));
   assert.equal(reuseSingleQuestionSummary([greetingValue], snapshot, [hello]), null);
 });
+
+test('single-topic reuse merges multiple gaps of one turn into one practice target', async () => {
+  const t = { ...turn('O(1)'), text: '请解释哈希查询的原理与复杂度。' };
+  const output = {
+    ...wire([response({ sufficiency: 'needs_detail' })], 0, 60),
+    strengths: [],
+    gaps: [
+      ['尚未解释题目要求的查询原理', 'g0-0'],
+      ['没有补充具体应用场景', 'g0-0'],
+    ],
+  };
+  output.responses[0].question_scope.kind = 'explanation';
+  const value = await evaluate(t, output);
+  const summary = reuseSingleQuestionSummary([value], snapshot, [t])!;
+  assert.equal(summary.improvements.length, 1);
+  assert.equal(summary.improvements[0].turn_id, value.turn_id);
+  assert.equal(summary.improvements[0].retry_goal, value.retry_goal);
+  assert.match(summary.improvements[0].text, /查询原理/);
+  assert.match(summary.improvements[0].text, /应用场景/);
+  assert.equal(summary.improvements[0].evidence_refs.length, 1);
+  assert.doesNotThrow(() => assertSummary(summary, [value], { turns: [t], snapshot }));
+});

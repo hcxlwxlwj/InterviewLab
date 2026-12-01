@@ -274,8 +274,9 @@ test('video room renders a separate call layout without acquiring camera or repl
       } as any,
     }),
   );
-  assert.match(samplingHtml, /同意开启摄像头画面分析/);
-  assert.match(samplingHtml, /本站仅保存分析结果/);
+  assert.match(samplingHtml, /摄像头关闭/);
+  assert.doesNotMatch(samplingHtml, /同意开启摄像头画面分析/);
+  assert.doesNotMatch(samplingHtml, /每15秒|服务商接收图片|本站仅保存分析结果/);
   assert.doesNotMatch(samplingHtml, /checked=""/);
 
   // The video room shares the same notice slot and duration budget as the text/voice rooms.

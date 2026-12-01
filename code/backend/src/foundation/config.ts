@@ -53,6 +53,7 @@ const environmentSchema = z.object({
   LLM_MODEL: z.string().min(1).max(200).default('ecnu-plus'),
   LLM_OUTPUT_MODE: z.enum(['json_object', 'json_schema']).default('json_object'),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(100).max(45000).default(25000),
+  INTERVIEW_ADVANCE_TIMEOUT_MS: z.coerce.number().int().min(100).max(45000).default(12000),
   REPORT_SUMMARY_TIMEOUT_MS: z.coerce.number().int().min(100).max(45000).default(45000),
   VOICE_ENABLED: z
     .enum(['true', 'false'])

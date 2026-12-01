@@ -13,8 +13,9 @@ export function useFrameSampling(
   camera: MediaStream | null,
   video: RefObject<HTMLVideoElement | null>,
   suspended: boolean,
+  initialConsent = false,
 ) {
-  const [consent, updateConsent] = useState(false);
+  const [consent] = useState(Boolean(initialConsent));
   const samplerRef = useRef<VideoFrameSampler | null>(null);
   const [status, setStatus] = useState<SamplingStatus>({ state: 'waiting', message: '' });
   const turn = interview?.turns.at(-1);
@@ -66,12 +67,5 @@ export function useFrameSampling(
       if (samplerRef.current === sampler) samplerRef.current = null;
     };
   }, [consent, interview?.id, video]);
-  function setConsent(enabled: boolean) {
-    if (!enabled) {
-      context.current.active = false;
-      samplerRef.current?.dispose();
-    }
-    updateConsent(enabled);
-  }
-  return { consent, setConsent, status };
+  return { consent, status };
 }

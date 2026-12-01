@@ -27,6 +27,7 @@ type Props = ComponentProps<typeof InterviewWorkspace> & {
   voice: ReturnType<typeof useInterviewVoice>;
   analysisInterview?: Interview;
   samplingSuspended?: boolean;
+  analysisConsent?: boolean | null;
   initialCamera?: MediaStream | null;
   onCameraChange?: (camera: MediaStream | null) => void;
 };
@@ -115,6 +116,7 @@ export function VideoInterviewWorkspace(p: Props) {
     media.camera,
     cameraVideo,
     Boolean(p.samplingSuspended || p.paused || p.ended || p.voice.playing || p.voice.connecting),
+    p.analysisConsent ?? false,
   );
   const log = useRef<HTMLDivElement>(null);
   const last = p.turns.at(-1);
@@ -272,31 +274,9 @@ export function VideoInterviewWorkspace(p: Props) {
             </p>
             <p>需要思考时，点击“让我想想”。</p>
             <p>
-              开启麦克风后，音频发送至火山引擎识别；本站保存转写文字和声音统计，不保存原始录音。
+              开启麦克风后，音频发送至语音识别服务；本站保存转写文字和声音统计，不保存原始录音。
             </p>
             <p>共享画面仅在本机预览，不上传、不录像。摄像头画面默认仅在本机预览。</p>
-            {p.analysisInterview && !p.ended && (
-              <div className="video-room-analysis-consent">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={sampling.consent}
-                    onChange={(e) => sampling.setConsent(e.target.checked)}
-                  />
-                  同意开启摄像头画面分析
-                </label>
-                <p>
-                  开启后，作答时每15秒最多上传一张压缩截图至图片分析服务，每题最多3张、整场30张。服务商接收图片；本站仅保存分析结果，不保存截图或录像。取消后停止后续采样。
-                </p>
-                {sampling.consent && (
-                  <p role="status">
-                    {!media.camera
-                      ? '开启摄像头后开始采样。'
-                      : sampling.status.message || '等待作答时采样。'}
-                  </p>
-                )}
-              </div>
-            )}
           </div>
           {p.voice.active && (
             <div className="video-room-side-actions">

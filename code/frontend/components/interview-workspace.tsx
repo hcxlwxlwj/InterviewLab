@@ -63,6 +63,7 @@ interface Props {
   onPause: () => void;
   onFinish: () => void;
   onStart?: () => void;
+  analysisConsent?: boolean | null;
 }
 
 /** Original interview layout shared by the HTTP and explicit demo controllers. */

@@ -570,12 +570,27 @@ export function reuseSingleQuestionSummary(
     owner.gaps[0] ??
     (assessment ? { text: assessment.text, evidence_refs: assessment.evidence_refs } : undefined);
   if (!overview) return null;
+  const gaps = owner.gaps.slice(0, 3);
+  // Practice targets are one-per-turn by contract. Merge the checked gaps of a
+  // single topic into one item instead of emitting duplicate turn IDs.
+  const gapRefs = gaps.flatMap((gap) => gap.evidence_refs);
+  const improvements = gaps.length
+    ? [
+        {
+          text: gaps.map((gap) => gap.text).join('；'),
+          evidence_refs: gapRefs.filter(
+            (ref, index) =>
+              gapRefs.findIndex((other) => JSON.stringify(other) === JSON.stringify(ref)) === index,
+          ),
+          turn_id: owner.turn_id,
+          retry_goal: owner.retry_goal,
+        },
+      ]
+    : [];
   const summary: InterviewReportSummary = {
     overview,
     strengths: owner.strengths.slice(0, 3),
-    improvements: owner.gaps
-      .slice(0, 3)
-      .map((g) => ({ ...g, turn_id: owner.turn_id, retry_goal: owner.retry_goal })),
+    improvements,
     feedback_template: {
       version: FEEDBACK_TEMPLATE_VERSION,
       assessments: question.assessments,

@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LIVE_TYPE_LABELS, type Interview } from '@interviewlab/core';
 import { interviewsApi } from '../../lib/api/interviews';
 import { Button } from '../../components/ui/button';
+import { Modal } from '../../components/shared';
 import { useInterviewFlow } from './flow-provider';
 import { SessionGate, useLiveCommand, useLiveResource } from './common';
 import { TransitionScreen, type TransitionStep } from './transition-screen';
@@ -167,7 +168,13 @@ function PreparationBody({ id }: { id: string }) {
   );
   const view = resource.value;
   const requested = useRef(new Set<number>());
+  const consentAsked = useRef<string | null>(null);
+  const [consentOpen, setConsentOpen] = useState(false);
   const command = useLiveCommand(() => void resource.refresh());
+  function decideConsent(consent: boolean) {
+    flow.setFrameConsent(consent);
+    setConsentOpen(false);
+  }
   useEffect(() => {
     if (!view) return;
     flow.accept(view);
@@ -210,6 +217,16 @@ function PreparationBody({ id }: { id: string }) {
       )
     )
       return;
+    if (
+      view.configuration.interaction_mode === 'realtime_video' &&
+      !flow.textMode &&
+      flow.frameConsent === null &&
+      consentAsked.current !== view.id
+    ) {
+      consentAsked.current = view.id;
+      setConsentOpen(true);
+      return;
+    }
     let alive = true;
     void flow
       .enter(view)
@@ -226,14 +243,34 @@ function PreparationBody({ id }: { id: string }) {
     view?.status,
     view?.preparation?.status,
     flow.phase,
+    flow.frameConsent,
+    flow.textMode,
     resource.error,
   ]);
   return (
-    <PreparationScreen
-      view={view}
-      error={resource.error || command.error}
-      refresh={() => void resource.refresh()}
-    />
+    <>
+      <PreparationScreen
+        view={view}
+        error={resource.error || command.error}
+        refresh={() => void resource.refresh()}
+      />
+      {consentOpen && (
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) decideConsent(false);
+          }}
+          title="同意开启摄像头画面分析？"
+        >
+          <div className="dialog-actions">
+            <Button variant="outline" onClick={() => decideConsent(false)}>
+              不同意
+            </Button>
+            <Button onClick={() => decideConsent(true)}>同意</Button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 export default function InterviewPreparation({ id }: { id: string }) {

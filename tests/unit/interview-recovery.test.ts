@@ -134,6 +134,43 @@ test('malformed generations get one task retry then a guarded next question, wit
   }
 });
 
+test('a slow advance times out once and recovers immediately without a second model call', async () => {
+  const { state, snapshot, context } = fixture('O(1)');
+  let calls = 0;
+  const logs: object[] = [];
+  const agent = createStreamingAgent(
+    { available: true, model: 'test' },
+    loadConfig({ LLM_API_KEY: 'synthetic-only', INTERVIEW_ADVANCE_TIMEOUT_MS: 100 }),
+    (row) => logs.push(row),
+    async (_url, init) => {
+      calls++;
+      return new Promise((_resolve, reject) => {
+        const guard = setTimeout(() => reject(new Error('stalled provider')), 1000);
+        init?.signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(guard);
+            reject(new Error('aborted'));
+          },
+          { once: true },
+        );
+      });
+    },
+  );
+  const next = await agent.advance(state.view, snapshot, false, signal(), false, context);
+  assert.equal(calls, 1);
+  assert.equal(next.action, 'next');
+  assert.ok(next.question?.text);
+  assert.match(next.memory!.decision!.reason, /^recovered:provider_timeout/);
+  assert.ok(
+    logs.some(
+      (row) =>
+        (row as { task: string; reason?: string }).task === 'advance_recovery' &&
+        (row as { reason?: string }).reason === 'timeout_fast_path',
+    ),
+  );
+});
+
 test('explicit boundaries and role overrides cannot be relabeled as demonstrated ability', () => {
   for (const answer of [
     '你好',
