@@ -3,6 +3,7 @@ import type {
   InterviewProfiles,
   InterviewConfig,
   InterviewReport,
+  DeliveryFeedback,
   ReportRequest,
   InterviewComparison,
   JobTemplate,
@@ -49,6 +50,8 @@ export const interviewsApi = {
       body: { version },
       idempotencyKey: key,
     }),
+  deliveryFeedback: (id: string, signal?: AbortSignal) =>
+    apiRequest<DeliveryFeedback>(`/interviews/${id}/delivery-feedback`, { signal }),
   report: (id: string, signal?: AbortSignal) =>
     apiRequest<InterviewReport>(`/interviews/${id}/report`, { signal }),
   retryReport: (

@@ -1,4 +1,6 @@
 'use client';
+import { DeliveryFeedbackPanel } from './report-delivery';
+import { VoiceAnalysisPanel } from './report-voice';
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { FileText, Info } from 'lucide-react';
@@ -163,6 +165,8 @@ export function ReportOverview({
               onSelect={onSelect}
             />
           )}
+          <DeliveryFeedbackPanel feedback={report.delivery_feedback} interview={interview} />
+          <VoiceAnalysisPanel analysis={report.voice_analysis} interview={interview} />
         </div>
       </div>
       <Link

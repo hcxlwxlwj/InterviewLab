@@ -5,7 +5,7 @@ import type {
   VoiceClientEvent,
   VoiceServerEvent,
 } from '@interviewlab/core';
-import { INTERVIEW_MAX_ANSWER, interviewDeadline } from '@interviewlab/core';
+import { INTERVIEW_MAX_ANSWER, interviewDeadline, VoiceStatistics } from '@interviewlab/core';
 import type { LiveInterviewsService } from '../service';
 import { ServiceError } from '../../../foundation/errors';
 import type { AsrStream, VoiceProvider } from './volcengine';
@@ -18,6 +18,7 @@ export type VoiceInterviews = Pick<
   | 'continueVoice'
   | 'recordVoicePlayback'
   | 'setVoiceInputActivity'
+  | 'recordVoiceObservation'
 >;
 /** One transport session, one authoritative interview service. No audio is persisted. */
 export class InterviewVoiceSession {
@@ -57,6 +58,15 @@ export class InterviewVoiceSession {
   private inputActivity?: { turn: string; generation: string };
   private activityTimer?: ReturnType<typeof setInterval>;
   private activityTail?: ReturnType<typeof setTimeout>;
+  private statistics = new VoiceStatistics();
+  private statisticsTurn: string | null = null;
+  private statisticsCapture = randomUUID();
+  private statisticsSequence = 0;
+  private statisticsFlushAt = 0;
+  private statisticsWrites = 0;
+  private statisticsTail = Promise.resolve();
+  private captureEnabled = true;
+  private captureStateKnown = false;
   private staleDraft = false;
   private staleNoticeSent = false;
   constructor(
@@ -157,15 +167,32 @@ export class InterviewVoiceSession {
       return;
     }
     if (this.speech || this.committedTurn) {
+      this.statistics.suspend();
       // ASR rejects a stream with no audio packets (45000081). Keep its clock alive
       // without forwarding microphone samples or treating echo as candidate speech.
       this.asr?.write(new Uint8Array(pcm.byteLength));
       return;
     }
     const samples = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
-    let power = 0;
-    for (let i = 0; i < pcm.byteLength; i += 2) power += (samples.getInt16(i, true) / 32768) ** 2;
-    if (Math.sqrt(power / (pcm.byteLength / 2)) > 0.018) this.lastAudioVoiceAt = Date.now();
+    let power = 0,
+      clipped = 0;
+    for (let i = 0; i < pcm.byteLength; i += 2) {
+      const value = samples.getInt16(i, true) / 32768;
+      power += value * value;
+      if (Math.abs(value) >= 0.99) clipped++;
+    }
+    const rms = Math.sqrt(power / (pcm.byteLength / 2));
+    if (this.captureEnabled && !(this.hold && rms <= 0.018)) {
+      const turnId = this.capturedTurn ?? this.view.turns.at(-1)?.id ?? null;
+      if (turnId !== this.statisticsTurn) {
+        this.flushStatistics(false);
+        this.resetStatistics(turnId);
+      }
+      this.statistics.add(rms, pcm.byteLength / 2, clipped);
+      if (Date.now() - this.statisticsFlushAt >= 5000 && this.statisticsWrites === 0)
+        this.flushStatistics(false);
+    } else this.statistics.suspend();
+    if (rms > 0.018) this.lastAudioVoiceAt = Date.now();
     else if (this.talking && Date.now() - this.lastAudioVoiceAt > 800) {
       // Recover if a browser VAD speech_end notification is lost.
       this.talking = false;
@@ -183,6 +210,46 @@ export class InterviewVoiceSession {
       this.pendingAudio.push(pcm);
     }
   }
+  private resetStatistics(turnId: string | null) {
+    this.statistics = new VoiceStatistics();
+    this.statisticsTurn = turnId;
+    this.statisticsCapture = randomUUID();
+    this.statisticsSequence = 0;
+    this.statisticsFlushAt = Date.now();
+  }
+  private flushStatistics(finalized: boolean) {
+    const turnId = this.statisticsTurn;
+    if (!turnId) return;
+    const value = this.statistics.snapshot(
+      this.statisticsCapture,
+      ++this.statisticsSequence,
+      this.text,
+      finalized && this.captureStateKnown,
+    );
+    if (value.speaking_ms === 0) return;
+    this.statisticsFlushAt = Date.now();
+    this.statisticsWrites++;
+    // Only checkpoints with no write in flight are scheduled; final snapshots join the same short tail.
+    this.statisticsTail = this.statisticsTail
+      .then(async () => {
+        await this.service.recordVoiceObservation(await this.identity(), this.id, turnId, value);
+      })
+      .catch(() => {
+        if (!this.closed)
+          this.send({
+            type: 'error',
+            code: 'voice_observation_failed',
+            message: '声音统计暂未保存，本次回答仍可正常提交。',
+            retryable: true,
+          });
+      })
+      .finally(() => {
+        this.statisticsWrites--;
+      });
+  }
+  statisticsSettled() {
+    return this.statisticsTail;
+  }
   private protocolError() {
     this.send({
       type: 'error',
@@ -195,6 +262,16 @@ export class InterviewVoiceSession {
   }
   control(event: VoiceClientEvent) {
     if (!this.initialized || this.closed) return;
+    if (event.type === 'capture_state') {
+      this.captureStateKnown = true;
+      this.captureEnabled = event.enabled;
+      this.statistics.suspend();
+      return;
+    }
+    if (event.type === 'hold') {
+      this.hold = event.enabled;
+      this.statistics.suspend();
+    }
     if (
       (this.speech || this.committedTurn) &&
       ['speech_start', 'speech_end', 'commit'].includes(event.type)
@@ -660,6 +737,8 @@ export class InterviewVoiceSession {
             { version: current.version, text, input_mode: 'voice' },
             randomUUID(),
           );
+    this.flushStatistics(true);
+    this.resetStatistics(null);
     this.text = '';
     this.recognitionPrefix = '';
     this.final = false;
@@ -755,6 +834,14 @@ export class InterviewVoiceSession {
   }
   close() {
     if (this.closed) return;
+    const turn = this.view?.turns.find((t) => t.id === this.statisticsTurn);
+    this.flushStatistics(
+      Boolean(
+        turn?.answer_status === 'answered' &&
+          this.text.trim() &&
+          turn.answer_text?.includes(this.text.trim()),
+      ),
+    );
     this.closed = true;
     void this.releaseInputActivity().catch(() => {});
     clearInterval(this.poll);

@@ -104,7 +104,11 @@ export function voiceFixture() {
     },
   };
   const copy = () => structuredClone(view);
+  const observations: unknown[] = [];
   const service: VoiceInterviews = {
+    async recordVoiceObservation(_identity, _id, turnId, value) {
+      observations.push({ turnId, ...value });
+    },
     async setVoiceInputActivity(_identity, _id, activity) {
       activities.push(activity);
       return (
@@ -163,6 +167,7 @@ export function voiceFixture() {
     answers,
     continuations,
     receipts,
+    observations,
     speeches,
     get view() {
       return copy();

@@ -47,7 +47,14 @@ export const actionBody = versionBody.extend({
 });
 export const finishBody = versionBody.extend({
   reason: z.enum(['user_finished', 'completed']).default('user_finished'),
-  final_answer: z.object({ turn_id: z.string().uuid(), text: textAnswer }).strict().optional(),
+  final_answer: z
+    .object({
+      turn_id: z.string().uuid(),
+      text: textAnswer,
+      input_mode: z.enum(['text_fallback', 'voice']).optional(),
+    })
+    .strict()
+    .optional(),
 });
 export const retryGenerationBody = versionBody.extend({ fallback: z.boolean().default(false) });
 export const retryBody = z

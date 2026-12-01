@@ -169,6 +169,8 @@ export interface ReportRequest {
   scope?: 'missing' | 'summary' | 'advice';
 }
 export interface InterviewReport {
+  delivery_feedback?: import('./delivery-feedback').DeliveryFeedback;
+  voice_analysis?: import('./voice-analysis').VoiceAnalysisReport;
   feedback_observations?: import('./feedback-template').FeedbackObservation[];
   advice_task_id?: string;
   advice_status?: 'pending' | 'ready' | 'failed';
@@ -282,7 +284,9 @@ export function canSuggestInterviewFinish(interview: Interview): boolean {
   );
 }
 export const INTERVIEW_DURATIONS = [10, 20, 30] as const;
-export function interviewDurationMinutes(interview: Pick<Interview, 'configuration' | 'extension_minutes'>): number {
+export function interviewDurationMinutes(
+  interview: Pick<Interview, 'configuration' | 'extension_minutes'>,
+): number {
   return interview.configuration.duration_minutes + (interview.extension_minutes ?? 0);
 }
 export function mainQuestionLimit(durationMinutes = 10): number {

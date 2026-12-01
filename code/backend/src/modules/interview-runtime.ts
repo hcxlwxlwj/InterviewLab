@@ -1,4 +1,6 @@
 /** 面试业务装配：连接两个 Agent、知识库、简历、报告服务与可恢复后台任务。 */
+import { createVideoAnalysisService } from './interviews/video/service';
+import { createVideoAnalyzer, type VideoAnalyzer } from './interviews/video/provider';
 import { createAllRoleKnowledge } from './knowledge/all-roles';
 import { createResumeAnalysis } from './resumes/analysis';
 import { createWorkflowModels, type WorkflowModels } from './interviews/agent/core/planner';
@@ -21,6 +23,7 @@ import type { VoiceProvider } from './interviews/voice/volcengine';
 export interface InterviewRuntimeOptions {
   workflowModels?: WorkflowModels;
   voiceProvider?: VoiceProvider;
+  videoAnalyzer?: VideoAnalyzer;
   agent?: InterviewAgent;
   knowledge?: InterviewKnowledgeProvider;
   realtimeKnowledge?: InterviewKnowledgeRuntime;
@@ -32,6 +35,11 @@ export function createInterviewRuntime(
   config: BackendConfig,
   options: InterviewRuntimeOptions = {},
 ) {
+  const videoAnalysis = createVideoAnalysisService(
+    database,
+    options.videoAnalyzer ?? createVideoAnalyzer(config),
+    config.VISION_TIMEOUT_MS ?? config.LLM_TIMEOUT_MS,
+  );
   const knowledge = createAllRoleKnowledge(config);
   const content = options.knowledge ?? options.realtimeKnowledge ?? knowledge;
   const realtimeKnowledge = options.realtimeKnowledge ?? knowledge;
@@ -65,7 +73,7 @@ export function createInterviewRuntime(
     },
   );
   const preparation=createInterviewPreparation(database,config,content,materials,resumeAnalysis,models);
-  const reports = createReportsService(database, interviews, agent);
+  const reports = createReportsService(database, interviews, agent, { readVideo: (identity, id) => videoAnalysis.read(identity, id) });
   return {
     agent,
     materials,
@@ -76,7 +84,7 @@ export function createInterviewRuntime(
     interviews,
     reports,
     modules: [
-      interviewsModule(interviews, { config, provider: options.voiceProvider }),
+      interviewsModule(interviews, { config, provider: options.voiceProvider }, videoAnalysis),
       reportsModule(reports),
     ],
     handlers: { ...interviews.handlers, ...reports.handlers, ...resumeAnalysis.handlers, ...preparation.handlers },

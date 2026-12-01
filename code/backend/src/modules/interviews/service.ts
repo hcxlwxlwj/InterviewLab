@@ -1,3 +1,5 @@
+import { recordVoiceObservation, readVoiceAnalysis } from './voice/observations';
+import type { VoiceCaptureObservation } from '@interviewlab/core';
 import type { InterviewPreparationService } from './preparation';
 import { experiencePolicy, knowledgeReady } from './experience';
 import {
@@ -263,7 +265,8 @@ export function createInterviewsService(
   }
   function waitForTimeDecision(state: InterviewState) {
     state.view.generation_id = randomUUID();
-    state.view.generation_status = state.view.turns.at(-1)?.answer_status === 'waiting' ? 'ready' : 'idle';
+    state.view.generation_status =
+      state.view.turns.at(-1)?.answer_status === 'waiting' ? 'ready' : 'idle';
     state.view.task_id = null;
     state.generationKind = null;
   }
@@ -663,14 +666,24 @@ export function createInterviewsService(
       }),
     extend: (identity: RequestIdentity, id: string, body: { version: number }, key: string) =>
       mutate(identity, id, 'extend', key, body, async (tx, state) => {
-        if (state.view.status !== 'in_progress' || state.retryQuestion || !state.view.target_at || Date.now() < Date.parse(state.view.target_at))
+        if (
+          state.view.status !== 'in_progress' ||
+          state.retryQuestion ||
+          !state.view.target_at ||
+          Date.now() < Date.parse(state.view.target_at)
+        )
           throw invalid('到设定时长后可以继续面试');
         await cancelInterviewTasks(tx.client, id);
         state.view.extension_minutes = (state.view.extension_minutes ?? 0) + 5;
         state.view.target_at = new Date(Date.parse(state.view.target_at) + 5 * 60000).toISOString();
-        state.view.deadline_at = new Date(Date.parse(state.view.deadline_at!) + 5 * 60000).toISOString();
+        state.view.deadline_at = new Date(
+          Date.parse(state.view.deadline_at!) + 5 * 60000,
+        ).toISOString();
         waitForTimeDecision(state);
-        if (state.view.turns.at(-1)?.answer_status === 'answered' || state.view.turns.at(-1)?.answer_status === 'skipped')
+        if (
+          state.view.turns.at(-1)?.answer_status === 'answered' ||
+          state.view.turns.at(-1)?.answer_status === 'skipped'
+        )
           await generate(tx, state, 'advance');
         await interviewEvent(tx.client, id, 'time_extended');
       }),
@@ -760,6 +773,14 @@ export function createInterviewsService(
         await reports.prepare?.(tx, state);
         await advanceAfterAnswer(tx, state);
       }),
+    recordVoiceObservation: (
+      identity: RequestIdentity,
+      id: string,
+      turnId: string,
+      value: VoiceCaptureObservation,
+    ) => recordVoiceObservation(database, identity, id, turnId, value),
+    readVoiceAnalysis: (identity: RequestIdentity, id: string) =>
+      readVoiceAnalysis(database, identity, id),
     async recordVoicePlayback(
       identity: RequestIdentity,
       id: string,
@@ -806,7 +827,11 @@ export function createInterviewsService(
     finish: (
       identity: RequestIdentity,
       id: string,
-      body: { version: number; reason: string; final_answer?: { turn_id: string; text: string } },
+      body: {
+        version: number;
+        reason: string;
+        final_answer?: { turn_id: string; text: string; input_mode?: 'text_fallback' | 'voice' };
+      },
       key: string,
     ) =>
       mutate(identity, id, 'finish', key, body, async (tx, state) => {
@@ -818,6 +843,8 @@ export function createInterviewsService(
             if (turn.answer_text?.trim() !== body.final_answer.text.trim())
               appendAnswer(turn, body.final_answer.text);
           } else answer(state, body.final_answer.turn_id, body.final_answer.text);
+          if (body.final_answer.input_mode)
+            state.view.turns.at(-1)!.input_mode = body.final_answer.input_mode;
         }
         await seal(tx, state, body.reason);
       }),

@@ -52,7 +52,7 @@ npm run dev:api
 
 - `GET /api/v1/interviews/:id/voice/capabilities`：仅本人读取，返回是否可用及说明，不返回配置值或密钥。
 - `WS /api/v1/interviews/:id/voice`：同源 Cookie 身份和资源归属校验；必须携带与 `PUBLIC_ORIGIN` 相符的 Origin。原 Next.js 外部重写负责开发代理，生产反向代理必须允许 WebSocket Upgrade，不能缓存或缓冲实时帧。
-- 上行二进制为 PCM；控制事件有 `speech_start`、`speech_end`、`commit`、`hold`、`interrupt`、`repeat`、`playback` 和 `ping`。下行 JSON 包括转写、面试状态、播报标识、PCM base64 块和经过脱敏的错误；核心 DTO 位于 `code/core_engine/src/voice.ts`。
+- 上行二进制为 PCM；控制事件有 `speech_start`、`speech_end`、`commit`、`hold`、`capture_state`、`interrupt`、`repeat`、`playback` 和 `ping`。下行 JSON 包括转写、面试状态、播报标识、PCM base64 块和经过脱敏的错误；核心 DTO 位于 `code/core_engine/src/voice.ts`。
 - `POST /api/v1/interviews/:id/voice/continue`：复用 version、幂等键、身份和同源校验；补充尚未生成新问题的最后一条已回答回合。已提交的语音回答支持直接原子替换正在生成的下一题；空文本仅在生成已停止时按原回答继续，不修订回答或重算已成功的评分。
 - 新增迁移 `0005_massive_marvex.sql`，历史回合默认 `input_mode=text_fallback`，语音回答记为 `voice`；不修改历史迁移。报告和重练继续使用确认保存的 answer_text/revision。
 - 播放结束/打断时记录 `voice_playback` 事件，包含 speech_id、实际播放毫秒数和是否打断。它不代表用户听清或听完全文，也不用于推断情绪、人格或专业能力。
@@ -143,3 +143,9 @@ flowchart TB
 ### 播报保护的连接保活修复
 
 真实服务对照测试发现：ASR 建连后不发送音频包，约 8 秒返回错误码 45000081；按 200ms 发送静音包的连接通过 15 秒观察。播报期间必须持续转发等长全零 PCM 保活，不能直接丢弃传输；候选人声音、VAD 和识别结果仍被隔离，播放回执后的重新识别流程保持不变。该观察不代表任意长时间静音或全部网络环境均已验收。
+
+## 作答期间并行声音统计
+
+现有16kHz PCM 收音在后端同步累计有效发声、片段时长、至少800ms的内部停顿、加权相对音量和削波比例，内存仅保留计数器。每5秒异步保存累计快照，提交回答及断开连接时补写，与问答生成和内容分析并行；不新增声音模型调用、不存原始音频。语音和视频模式共用本链路。
+
+客户端 capture_state 明确实际收音状态，播报/静音和主动思考的静默不作为停顿。数值来自能量阈值估计，不代替专业声学测量。结束后 GET /api/v1/interviews/{id}/voice-analysis 或内容报告的 voice_analysis 读取整场/逐题指标及覆盖状态；进行中隐藏指标，旧记录或采集中断明确展示缺失/不完整。具体字段和计数口径见[报告模块对接说明](../../code/backend/src/modules/reports/README.md)。

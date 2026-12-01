@@ -301,7 +301,13 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
                   {
                     reason: 'user_finished',
                     ...(finalText && turn
-                      ? { final_answer: { turn_id: turn.id, text: finalText } }
+                      ? {
+                          final_answer: {
+                            turn_id: turn.id,
+                            text: finalText,
+                            input_mode: voice.active ? 'voice' : 'text_fallback',
+                          },
+                        }
                       : {}),
                   },
                   finalText && turn

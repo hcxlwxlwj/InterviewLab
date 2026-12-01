@@ -47,9 +47,19 @@ function useReportResource(id: string) {
     },
     [id],
   );
-  return useLiveResource(load, (value) => Boolean(value.report && isReportPending(value.report)), {
-    retryReadErrors: true,
-  });
+  return useLiveResource(
+    load,
+    (value) =>
+      Boolean(
+        value.report &&
+          (isReportPending(value.report) ||
+            value.report.voice_analysis?.pending ||
+            value.report.delivery_feedback?.pending),
+      ),
+    {
+      retryReadErrors: true,
+    },
+  );
 }
 
 function usePracticeAnchor(practice: boolean, data: ReturnType<typeof useReportResource>['value']) {
