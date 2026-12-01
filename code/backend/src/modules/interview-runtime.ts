@@ -47,15 +47,14 @@ export function createInterviewRuntime(
   const models = options.workflowModels ?? createWorkflowModels(config, fetch, options.log);
   const resumeAnalysis = createResumeAnalysis(database, config, models);
   const materials = createMaterialsService(database, resumeAnalysis, true);
-  const agent =
-    options.agent ??
-    createAgentRuntime(config, options.log);
+  const agent = options.agent ?? createAgentRuntime(config, options.log);
   const interviews = createInterviewsService(
     database,
     content,
     agent,
     {
       prepare: options.onFinalize ? undefined : (tx, state) => reports.prepare(tx, state),
+      interviewFeedback: (state) => reports.interviewFeedback(state),
       seal: options.onFinalize ?? ((tx, state) => reports.seal(tx, state)),
       erase: (tx, owner, id) => reports.erase(tx, owner, id),
     },
@@ -63,17 +62,34 @@ export function createInterviewRuntime(
       enabled: realtimeKnowledge.enabled,
       read: (c) => realtimeKnowledge.read(c),
       profiles: (c) => realtimeKnowledge.profiles(c),
-      prefetch: (c,k,m) => realtimeKnowledge.prefetch(c,k,m),
+      prefetch: (c, k, m) => realtimeKnowledge.prefetch(c, k, m),
       context: tools.retrieve_context.invoke,
     },
-    async (owner,id,version)=>{const versions=await materials.versions(owner,id);const material=versions.find(v=>v.version===version&&v.kind==='resume'&&v.confirmed);if(!material)throw new ServiceError('unsupported_input',400,'请选择本人已确认的简历版本');return material;},
+    async (owner, id, version) => {
+      const versions = await materials.versions(owner, id);
+      const material = versions.find(
+        (v) => v.version === version && v.kind === 'resume' && v.confirmed,
+      );
+      if (!material) throw new ServiceError('unsupported_input', 400, '请选择本人已确认的简历版本');
+      return material;
+    },
     {
-      initialize: (identity,id) => preparation.initialize(identity,id),
-      request: (identity,id,body,key) => preparation.request(identity,id,body,key),
+      initialize: (identity, id) => preparation.initialize(identity, id),
+      request: (identity, id, body, key) => preparation.request(identity, id, body, key),
     },
   );
-  const preparation=createInterviewPreparation(database,config,content,materials,resumeAnalysis,models);
-  const reports = createReportsService(database, interviews, agent, { readVideo: (identity, id) => videoAnalysis.read(identity, id) });
+  const preparation = createInterviewPreparation(
+    database,
+    config,
+    content,
+    materials,
+    resumeAnalysis,
+    models,
+    realtimeKnowledge,
+  );
+  const reports = createReportsService(database, interviews, agent, {
+    readVideo: (identity, id) => videoAnalysis.read(identity, id),
+  });
   return {
     agent,
     materials,
@@ -87,7 +103,12 @@ export function createInterviewRuntime(
       interviewsModule(interviews, { config, provider: options.voiceProvider }, videoAnalysis),
       reportsModule(reports),
     ],
-    handlers: { ...interviews.handlers, ...reports.handlers, ...resumeAnalysis.handlers, ...preparation.handlers },
+    handlers: {
+      ...interviews.handlers,
+      ...reports.handlers,
+      ...resumeAnalysis.handlers,
+      ...preparation.handlers,
+    },
     async maintain() {
       await preparation.maintain();
       await interviews.maintain();
@@ -104,7 +125,10 @@ export function createInterviewRuntime(
       };
       try {
         if (task.type === 'preparation.plan.v1' && input.interview_id) {
-          const state=await interviews.read({owner_id:task.owner_id,roles:[]},input.interview_id);
+          const state = await interviews.read(
+            { owner_id: task.owner_id, roles: [] },
+            input.interview_id,
+          );
           return state.status !== 'ready' || state.preparation?.task_id !== task.id;
         }
         if (input.interview_id) {

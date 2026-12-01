@@ -8,7 +8,7 @@ import { callState, callHint, callLabel, type VoiceState } from './call-presenta
 async function copySupplement(text: string, onStatus: (message: string) => void) {
   try {
     await navigator.clipboard.writeText(text);
-    onStatus('已复制补充内容。');
+    onStatus('已复制草稿。');
   } catch {
     onStatus('暂时无法复制，可选中上方文字手动复制。');
   }
@@ -22,8 +22,8 @@ export function VoiceDraftRecovery({
   const [copyStatus, setCopyStatus] = useState('');
   if (!voice.supplements?.length) return null;
   return (
-    <section className="voice-call-error" aria-label="未提交的语音补充">
-      <strong>有补充内容尚未提交</strong>
+    <section className="voice-call-error" aria-label="未提交的语音草稿">
+      <strong>有语音草稿尚未提交</strong>
       <p>这段内容未加入当前回答，可先复制保存。</p>
       {voice.supplements.map((supplement) => (
         <div key={supplement.turn_id ?? 'unassigned'}>
@@ -35,7 +35,7 @@ export function VoiceDraftRecovery({
             size="sm"
             onClick={() => void copySupplement(supplement.text, setCopyStatus)}
           >
-            复制补充
+            复制草稿
           </Button>{' '}
           <Button
             type="button"
@@ -43,7 +43,7 @@ export function VoiceDraftRecovery({
             size="sm"
             onClick={() => voice.dismissSupplement(supplement.turn_id)}
           >
-            关闭补充提示
+            关闭草稿提示
           </Button>
         </div>
       ))}
@@ -165,13 +165,22 @@ function VoiceCallButtons({ voice }: { voice: VoiceState }) {
       <button
         type="button"
         className="voice-round-button"
-        disabled={voice.connecting}
+        disabled={voice.connecting || !voice.canAnswer}
         onClick={voice.toggleHold}
         aria-label={voice.hold ? '继续自动接话' : '让我想想'}
         aria-pressed={voice.hold}
       >
         <Hand />
         <span>{voice.hold ? '继续接话' : '让我想想'}</span>
+      </button>
+      <button
+        type="button"
+        className="voice-round-button"
+        disabled={!voice.canAnswer || (!voice.draft.trim() && !voice.talking)}
+        onClick={voice.commit}
+      >
+        <MessageSquare />
+        <span>提交回答</span>
       </button>
     </div>
   );

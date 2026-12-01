@@ -7,11 +7,12 @@ export function callState(voice: VoiceState, ended: boolean) {
     ['ended', ended],
     ['connecting', voice.connecting],
     ['idle', !voice.active],
+    ['speaking', voice.playing],
+    ['thinking', voice.thinking],
+    ['waiting', voice.canAnswer === false],
     ['muted', voice.muted],
     ['hold', voice.hold],
-    ['speaking', voice.playing],
     ['hearing', voice.talking],
-    ['thinking', voice.thinking],
   ] as const;
   return states.find(([, enabled]) => enabled)?.[0] ?? 'listening';
 }
@@ -21,24 +22,26 @@ const labels = {
   connecting: '正在连接…',
   idle: '语音通话待连接',
   muted: '麦克风已静音',
-  hold: '慢慢想，我在这里',
+  hold: '已暂停收音',
   speaking: '面试官正在说话',
   hearing: '正在听你说',
   thinking: '正在思考你的回答',
+  waiting: '等待面试官提问',
   listening: '我在听，你可以直接说话',
 };
 
 export function callLabel(voice: VoiceState, state: ReturnType<typeof callState>) {
-  return state === 'idle' && voice.sessionStatus === 'ready' ? '准备好，就开始聊吧' : labels[state];
+  return state === 'idle' && voice.sessionStatus === 'ready' ? '等待开始面试' : labels[state];
 }
 
 function activeCallHint(voice: VoiceState) {
+  if (voice.playing) return '麦克风已自动暂停，听完后再回答';
+  if (voice.thinking) return '回答已提交，麦克风已暂停，请等待下一题';
+  if (voice.canAnswer === false) return '麦克风暂时关闭，听完题目后再回答';
   if (voice.muted) return '取消静音后继续说话';
   if (voice.hold) return '准备好后点一下“继续接话”';
-  if (voice.playing) return '麦克风已自动暂停，听完后再回答';
-  if (voice.thinking) return '想到新的内容，也可以继续补充';
   const silence = Math.round((voice.capabilities?.silence_ms ?? 3000) / 1000);
-  return `说完停顿约 ${silence} 秒，我会接着问`;
+  return `短暂停顿可以继续，持续静音约 ${silence} 秒后提交当前回答`;
 }
 
 export function callHint(voice: VoiceState, ended: boolean, preferred: boolean) {

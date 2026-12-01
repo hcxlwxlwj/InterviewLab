@@ -509,7 +509,7 @@ test('two registered cookie accounts isolate real interviews and a privileged ro
       difficulty: '基础',
       duration_minutes: 10,
       interviewer_style: '标准',
-      interaction_mode: 'text_fallback',
+      interaction_mode: 'realtime_voice',
     },
   });
   assert.equal(created.statusCode, 201, created.body);

@@ -17,26 +17,23 @@ const view = {
   turns: [{ answer_status: 'waiting' }],
 } as Interview;
 
-test('progress notices retain continuation, participation and the selected hard deadline', () => {
+test('progress notices retain participation and the deadline without offering submitted-answer continuation', () => {
   const html = renderToStaticMarkup(
     React.createElement(InterviewProgressNotice, {
       view,
-      continuation: true,
       targetReached: true,
-      canContinue: false,
-      onContinue: () => {},
       canExtend: false,
       onExtend: () => {},
       onFinish: () => {},
     }),
   );
-  assert.match(html, /按已保存的回答继续提问/);
+  assert.doesNotMatch(html, /继续补充|按已保存的回答继续提问/);
   assert.match(html, /disabled/);
   assert.match(html, /请继续说明本人负责的部分/);
   assert.match(html, /解释验证过程/);
   assert.match(html, /继续 5 分钟/);
   assert.match(html, /结束并查看报告/);
-  assert.match(html, /22 分钟（含暂停和断线）后会自动封存/);
+  assert.match(html, /本场总时长最多 25 分钟/);
 });
 
 test('reaching the target time offers an extension and counts it into the hard deadline', () => {
@@ -49,10 +46,7 @@ test('reaching the target time offers an extension and counts it into the hard d
   const html = renderToStaticMarkup(
     React.createElement(InterviewProgressNotice, {
       view: extended,
-      continuation: true,
       targetReached: true,
-      canContinue: false,
-      onContinue: () => {},
       canExtend: true,
       onExtend: () => {},
       onFinish: () => {},
@@ -61,8 +55,24 @@ test('reaching the target time offers an extension and counts it into the hard d
   assert.match(html, /继续 5 分钟/);
   assert.match(html, /结束并查看报告/);
   assert.match(html, /已到设定的 25 分钟/);
-  assert.match(html, /27 分钟（含暂停和断线）后会自动封存/);
+  assert.match(html, /本场总时长最多 30 分钟/);
   assert.doesNotMatch(html, /<button class="text-link" disabled="">继续 5 分钟/);
+});
+
+test('time notices distinguish a spoken question from a candidate still answering', () => {
+  const render = (activityStage: 'question_speaking' | 'answering') =>
+    renderToStaticMarkup(
+      React.createElement(InterviewProgressNotice, {
+        view,
+        targetReached: true,
+        activityStage,
+        canExtend: true,
+        onExtend: () => {},
+        onFinish: () => {},
+      }),
+    );
+  assert.match(render('question_speaking'), /请先听完当前问题/);
+  assert.match(render('answering'), /请把当前回答讲完/);
 });
 
 test('generation failures offer independent retry and preserve the waiting question', () => {

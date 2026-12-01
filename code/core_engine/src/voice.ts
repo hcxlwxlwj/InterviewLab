@@ -20,7 +20,13 @@ export type VoiceClientEvent =
 export type VoiceServerEvent =
   | { type: 'ready'; silence_ms: number }
   | { type: 'transcript'; text: string; final: boolean; turn_id: string | null }
-  | { type: 'submitting'; text: string; turn_id: string }
+  | {
+      type: 'submitting';
+      text: string;
+      turn_id: string;
+      expected_revision?: number;
+      expected_text?: string;
+    }
   | { type: 'interview'; interview: Interview }
   | { type: 'speech_start'; speech_id: string; turn_id: string; text: string }
   | { type: 'audio'; speech_id: string; pcm: string }

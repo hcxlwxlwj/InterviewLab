@@ -127,8 +127,9 @@ test(
             };
             const k = await knowledge.read(c);
             assert.equal(k.content_version, 'all-roles-controlled-v1');
-            knowledge.prefetch(c, k);
-            const found = await knowledge.context(c, k, null, '', new AbortController().signal);
+            const prepared = await knowledge.prepareContext!(c, k);
+            const found = await knowledge.context(c, k, null, '', new AbortController().signal, structuredClone(prepared));
+            assert.deepEqual(found.chunks, prepared.chunks);
             assert.ok(found.chunks.length);
             for (const chunk of found.chunks) {
               assert.ok(

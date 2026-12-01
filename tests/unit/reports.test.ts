@@ -501,8 +501,16 @@ test('PDF print snapshot includes partial state, scores, full answers and safely
   );
   state.view.job_title = '<script>alert(1)</script>';
   state.view.turns[0].answer_text = '<img src=x onerror=alert(2)> & 回答';
+  report.speech_expression = {
+    voice_answers: 1,
+    observations: [{
+      kind: 'filler', label: '呃／额', count: 1, answer_count: 1,
+      example: { turn_id: state.view.turns[0].id, revision: 1, quote: '呃，<b>这是原话</b>' },
+    }],
+  };
   report.is_partial = true;
   const html = reportExportHtml(state.view, report);
+  assert.ok(html.includes('口语表达观察') && html.includes('呃，&lt;b&gt;这是原话&lt;/b&gt;'));
   assert.ok(html.includes('综合分：0/100'));
   assert.ok(!html.includes('历史评分'));
   assert.ok(html.includes('证据不足'));

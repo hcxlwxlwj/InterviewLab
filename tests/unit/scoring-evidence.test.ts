@@ -117,6 +117,37 @@ const evaluate = (t: InterviewTurn, output: unknown, earlier: InterviewTurn[] = 
     { main_question: earlier[0]?.text ?? t.text, earlier_answers: [], earlier_turns: earlier },
   );
 
+test('a final repair discards scores contradicted by the assessment without inventing scores or losing supported dimensions', async () => {
+  const t = { ...turn('我想通过分析帮助决策。我了解漏斗。'), text: '请解释转化漏斗的口径。' };
+  const raw = wire([response()], 0, 40);
+  raw.responses[0].question_scope = {
+    kind: 'explanation',
+    dimensions: ['professional_foundation', 'motivation'],
+    expectation: '解释口径',
+  };
+  raw.responses[0].knowledge_evidence = 'claim_only';
+  raw.scores[4] = [60, '说明选择这个岗位的原因', 'g0-0'];
+  const evaluateRepair = () =>
+    createReportAnalysis(async (_kind, schema) => schema.parse(raw)).evaluate(
+      t,
+      snapshot,
+      new AbortController().signal,
+      true,
+    );
+  await assert.rejects(evaluate(t, raw));
+  const valid = await evaluateRepair();
+  assert.deepEqual(
+    valid.feedback_assessments?.map((a) => [a.dimension, a.score]),
+    [['motivation', 60]],
+  );
+  raw.responses[0].relevance = 'nonresponsive';
+  const unrelated = await evaluateRepair();
+  assert.equal(unrelated.response_assessment?.act, 'off_topic');
+  assert.deepEqual(unrelated.feedback_assessments, []);
+  assert.deepEqual(unrelated.strengths, []);
+  raw.scores[4] = [60, '无效引用', 'g0-99'];
+  await assert.rejects(evaluateRepair());
+});
 test('a greeting creates an audited non-answer evaluation with no numeric score, strengths or invented gaps', async () => {
   const t = { ...turn('你好'), stage: 'introduction' as const, text: '请简要做个自我介绍。' };
   const value = await evaluate(t, wire([greeting]));

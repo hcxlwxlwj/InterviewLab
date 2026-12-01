@@ -16,32 +16,24 @@ import type { ResumeAnalysisService } from '../resumes/analysis';
 import type { MaterialsService } from '../resumes/service';
 import {
   loadInterview,
+  recentInterviewTopics,
   saveInterview,
   cancelInterviewTasks,
   type InterviewState,
 } from './repository';
-import { materialFields, type WorkflowModels } from './agent/core/planner';
-import { interviewPolicy } from '@interviewlab/core';
-import { COMPETENCIES, PROFILE_GOALS, planningRoleContext } from '../knowledge/catalog';
+import {
+  DEFAULT_PLAN_NOTICE,
+  SOURCE_ANALYSIS_NOTICE,
+  defaultPreparationPlan,
+  sourceResumeAnalysis,
+  type WorkflowModels,
+} from './agent/core/planner';
 
 export const preparationDigest = (state: InterviewState) =>
   inputDigest({ configuration: state.view.configuration, snapshot: state.snapshot });
 export function simpleResume(material: PersonalMaterial | undefined): ResumeAnalysis | undefined {
   if (!material) return;
-  return {
-    facts: Object.entries(materialFields(material))
-      .filter(([, v]) => v.trim() && !v.includes('[已移除]'))
-      .slice(0, 8)
-      .map(([field, value]) => {
-        const quote = value.slice(0, 500);
-        return {
-          kind: field === 'skills' ? ('skill' as const) : ('experience' as const),
-          text: quote,
-          evidence: { material_id: material.id, version: material.version, field, quote },
-        };
-      }),
-    clarification_points: [],
-  };
+  return sourceResumeAnalysis(material);
 }
 export function createInterviewPreparation(
   database: Database,
@@ -50,6 +42,7 @@ export function createInterviewPreparation(
   materials: MaterialsService,
   analyses: ResumeAnalysisService,
   models: WorkflowModels,
+  retrieval?: Pick<import('@interviewlab/core').InterviewKnowledgeRuntime, 'prepareContext'>,
 ) {
   async function materialFor(
     owner: string,
@@ -137,16 +130,10 @@ export function createInterviewPreparation(
         state.snapshot = snapshot!;
         if (body.mode === 'fallback') {
           state.snapshot.resume_analysis = simpleResume(state.snapshot.personal_material);
-          state.snapshot.preparation_plan = {
-            role_context: planningRoleContext(state.view.configuration),
-            policy: interviewPolicy(state.view.configuration),
-            goals: PROFILE_GOALS[state.view.configuration.interview_type].map((goal) => ({
-              goal,
-              focus: COMPETENCIES.find((g) => g.id === goal)!.evidence_wanted,
-              material_refs: [],
-            })),
-            limitations: ['用户选择简化流程，未获得完整模型规划。'],
-          };
+          state.snapshot.preparation_plan = defaultPreparationPlan(
+            state.view.configuration,
+            '用户选择简化流程，未获得完整模型规划。',
+          );
           state.view.preparation = { status: 'fallback', task_id: null, error_code: null };
         } else await schedule(tx, state);
         state.view.version++;
@@ -166,14 +153,25 @@ export function createInterviewPreparation(
     )
       return { result_ref: null };
     await materialFor(task.owner_id, state.snapshot!);
-    const plan = await models.prepare(
-      state.view.configuration,
-      state.snapshot!.knowledge,
-      state.snapshot!.resume_analysis,
-      signal,
-      task.attempts > 1,
-      state.snapshot!.model,
-    );
+    const recent = await recentInterviewTopics(database.pool, state);
+    const [plan, initial] = await Promise.all([
+      models.prepare(
+        state.view.configuration,
+        state.snapshot!.knowledge,
+        state.snapshot!.resume_analysis,
+        signal,
+        task.attempts > 1,
+        state.snapshot!.model,
+        recent,
+      ),
+      retrieval?.prepareContext?.(state.view.configuration, state.snapshot!.knowledge),
+    ]);
+    if (initial?.chunks.length) plan.initial_context = initial;
+    const sourceOnly =
+      state.snapshot!.resume_analysis?.clarification_points.includes(SOURCE_ANALYSIS_NOTICE) ??
+      false;
+    if (sourceOnly && !plan.limitations.includes(SOURCE_ANALYSIS_NOTICE))
+      plan.limitations.push(SOURCE_ANALYSIS_NOTICE);
     return {
       result_ref: { id: state.view.id, version: state.view.version + 1 },
       lock: async (tx) => {
@@ -204,7 +202,14 @@ export function createInterviewPreparation(
         )
           return false;
         fresh.snapshot!.preparation_plan = plan;
-        fresh.view.preparation = { status: 'ready', task_id: null, error_code: null };
+        fresh.view.preparation = {
+          status:
+            sourceOnly || plan.limitations.some((text) => text.startsWith(DEFAULT_PLAN_NOTICE))
+              ? 'fallback'
+              : 'ready',
+          task_id: null,
+          error_code: null,
+        };
         fresh.view.version++;
         await saveInterview(tx.client, fresh);
       },

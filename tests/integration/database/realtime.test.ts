@@ -37,7 +37,7 @@ const configuration: InterviewConfig = {
   difficulty: '基础',
   duration_minutes: 10,
   interviewer_style: '标准',
-  interaction_mode: 'text_fallback',
+  interaction_mode: 'realtime_voice',
 };
 before(async () => {
   database = createDatabase(config);
@@ -378,6 +378,23 @@ test('a substantive answer clears the warning and returns to the existing model 
 
 test('voice answers use our existing knowledge runtime and pass its retrieved content to the original Agent', async () => {
   const marker = 'controlled-private-course-cache-reference';
+  const ownedKnowledge: InterviewKnowledge = {
+    ...knowledge,
+    sources: [
+      {
+        id: 'course-owned-source',
+        title: '合成课程资料',
+        url: 'https://example.test/course-reference',
+        publisher: '合成课程',
+        kind: 'course_feedback',
+        usage: 'reference_only',
+        verification: 'page_read',
+        acquired_at: '2026-01-01',
+        reviewed_at: '2026-01-01',
+        notes: '仅测试冻结来源白名单',
+      },
+    ],
+  };
   const answer =
     '我在课程中做了一个校园二手交易网站，用于让同学发布和购买二手物品。我负责前端商品列表页面，使用 React 实现分页和缓存，并通过测试验证缓存命中率。';
   const retrievedFor: string[] = [];
@@ -392,7 +409,7 @@ test('voice answers use our existing knowledge runtime and pass its retrieved co
   };
   const ownKnowledge: InterviewKnowledgeRuntime = {
     enabled: true,
-    read: async () => knowledge,
+    read: async () => ownedKnowledge,
     profiles: async () => ({
       version: knowledge.content_version,
       default_type: 'technical_qa',
@@ -410,7 +427,10 @@ test('voice answers use our existing knowledge runtime and pass its retrieved co
       };
     },
   };
-  const r = runtime(false, { realtimeKnowledge: ownKnowledge });
+  const r = runtime(false, {
+    knowledge: { read: async () => ownedKnowledge },
+    realtimeKnowledge: ownKnowledge,
+  });
   const f = voiceFixture();
   let session: InterviewVoiceSession | undefined;
   try {

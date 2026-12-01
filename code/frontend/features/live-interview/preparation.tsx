@@ -30,7 +30,7 @@ export function PreparationScreen({
     error ||
     flow.error ||
     (view && flow.isAbandoned(view.id) ? '本次准备已取消，你可以重试或返回配置。' : '') ||
-    (failed ? '本场面试规划暂未完成，你的配置和简历仍已保存。' : '');
+    (failed ? '面试准备失败，你可以重试。' : '');
   const steps: TransitionStep[] = [
     {
       label: '检查设备',
@@ -93,7 +93,7 @@ export function PreparationScreen({
             : preparation?.status === 'waiting_material'
               ? '正在阅读你的简历'
               : view && !ready
-                ? '正在规划本场提问'
+                ? '正在准备面试问题'
                 : view
                   ? '即将进入面试'
                   : '正在准备岗位信息'

@@ -67,6 +67,7 @@ function analysisDescription(
   if (!interview) return '正在保存面试记录';
   if (!progress.analysisDone)
     return `正在分析回答 · ${progress.completed} / ${progress.total}`;
+  if (!progress.summaryDone && progress.advicePending) return '正在整理本场总结与练习建议';
   if (!progress.summaryDone) return '正在整理本场总结';
   return '正在生成练习建议';
 }

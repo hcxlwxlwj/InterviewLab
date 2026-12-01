@@ -15,6 +15,9 @@ export interface ResumeAnalysis {
   clarification_points: string[];
 }
 export interface InterviewPreparationPlan {
+  opening?: string;
+  entry_topic?: string;
+  initial_context?: import('./interview-agent').InterviewRetrieval;
   role_context?: InterviewRoleContext;
   policy?: ReturnType<typeof import('./interview-policy').interviewPolicy>;
   goals: { goal: string; focus: string; material_refs: MaterialEvidence[] }[];
@@ -24,6 +27,7 @@ export interface InterviewPreparationPlan {
 export interface InterviewRoleContext {
   job_id: string;
   job_title: string;
+  career_stage?: import('./live-interview').InterviewConfig['career_stage'];
   job_version: number;
   description: string;
   responsibilities: string[];

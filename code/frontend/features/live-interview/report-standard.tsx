@@ -6,7 +6,6 @@ export function IndicatorRatings({ evaluation }: { evaluation: InterviewEvaluati
   return (
     <section className="report-indicator-ratings" aria-label="本题指标评分">
       <h3>本题行为指标</h3>
-      <p>标准：{evaluation.scoring_rubric_version} · 未列出的指标不属于本题评分范围。</p>
       {evaluation.indicator_assessments.map((rating) => {
         const indicator = REPORT_INDICATORS.find((i) => i.id === rating.indicator_id);
         return (
@@ -17,7 +16,7 @@ export function IndicatorRatings({ evaluation }: { evaluation: InterviewEvaluati
             </h4>
             <p>{rating.text}</p>
             {rating.level !== null && (
-              <p className="report-anchor">对应锚点：{indicator?.anchors[rating.level]}</p>
+              <p className="report-anchor">评分依据：{indicator?.anchors[rating.level]}</p>
             )}
           </article>
         );

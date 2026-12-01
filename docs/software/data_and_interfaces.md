@@ -4,6 +4,10 @@
 
 ## 0. 当前接口与目标合同
 
+面试报告可返回 `speech_expression`，仅统计本场以语音提交的最终回答。它包含语音回答数、表达出现处数、涉及回答数、代表性原文及其题目和版本，最多给出两条可选建议。语音转写有依据但未命中规则时观察列表为空；纯文字记录省略该字段。该统计不参与评分，也不依赖总结任务。
+
+新建或修改面试仅接受语音（`realtime_voice`）或视频（`realtime_video`），两者共用面试、提交与报告接口；在同一场面试中可以改用打字回答。历史文字场次仍可读取。结束面试时，`final_answer.input_mode` 可填 `voice` 或 `text_fallback`，省略时按文字处理。报告的 `analysis_metadata.input_mode` 根据实际提交记录返回 `text_fallback`、`voice` 或 `mixed`。维度评语和原文沿用 `feedback_assessments` 的 `text` 和 `evidence_refs`。
+
 **2026-11-05 当前实现说明：** 本文保留原编号和完整产品目标。当前真实接口以注册 schema/OpenAPI 为准；第 4 节中独立经历、收藏、私有文件、ASR 纠错及视觉观察等未接通项仍是目标合同，不能按表格推断已经可调用。旧演示 Session/DataClient、合成 API 和非流式 Agent 执行链已删除，历史数据读取保留。
 
 本次新增接口如下，准备状态与面试主状态、generation_status 分开维护：
@@ -267,17 +271,22 @@ erDiagram
 | `GET /interviews/{id}` | 权威配置、状态、version、预算、快照摘要、当前回合与生成/报告状态 | 1 |
 | `PATCH /interviews/{id}` | 未开始配置、version → 更新选择；进行中不换材料/题意/标准 | 1 |
 | `POST /interviews/{id}/start` | version、所选材料版本 → 冻结快照、in_progress、首题任务 | 1 |
+| `POST /interviews/{id}/activity` | 已实现：session_id/turn_id/generation_id及五种交互stage → 204；本人资源、当前回合校验，15秒短租约，不含正文且不增加业务version | 1/3 |
+| `POST /interviews/{id}/extend` | 已实现：version → 用户显式增加5分钟，重算目标和宽限窗口；仅设定时长到达后可用 | 1 |
 | `POST /interviews/{id}/pause`、`/resume` | version → 状态和预算；暂停取消活动代，恢复重新校验预算 | 1 |
 | `POST /interviews/{id}/finish` | reason、version → ending/completed 及报告任务；幂等封存，failed 不改为 completed | 1 |
 | `DELETE /interviews/{id}` | version、影响确认 → 面试及派生清理任务 | 1 |
 | `GET /interviews/{id}/turns` | cursor → 问题、回答状态、原回答/纠错 revision 与输入方式，不返回面后反馈 | 1 |
 | `POST /interviews/{id}/turns/{turn_id}/answer` | version、文本/片段与实际 input_mode → 已保存回答、revision、下一题 task_id；语音自动提交复用服务 | 1/3 |
 | `POST /interviews/{id}/turns/{turn_id}/actions` | version、clarify_question/repeat_question/skip → 记录动作、状态和必要任务；澄清只解释题意，不给答案 | 1 |
-| `POST /interviews/{id}/turns/{turn_id}/append` | 原 revision、误截事件、口头片段 → 追加轨迹、新 revision，取消依赖旧输入的生成 | 3 |
 | `POST /interviews/{id}/turns/{turn_id}/corrections` | 面后 base_revision、识别错误范围、原文/更正/reason → 追加纠错、新 revision；不润色或补答 | 3 |
 | `PATCH /interviews/{id}/interaction-settings` | version、实际模式、分别授权/撤回、reason → 权威设置和采集代；阶段 3 切换语音/文字，阶段 4 开启可选能力 | 3/4 |
 
 澄清、重复不占新的主问题或追问位置；跳过保存 skipped 并安排下一题，不作为答错。任务失败后可用相同幂等键查询原结果，通过通用任务重试入口有界恢复，不重提已经保存的回答。
+
+2026-12-01当前实现：每题只提交一次完整回答，短暂停顿和ASR分句在提交前合并为同一草稿；持续静音默认3秒或手动提交后保存，随后不追加、不改写该题。已取消`voice/continue`及回答追加服务；同一幂等请求可确认原保存，其他重复提交返回409。结束时只保存当前尚未提交的题目草稿，已答题相同正文可确认结束，不同正文拒绝。历史revision继续校验和读取。
+
+面试响应可选`closing_message`，封存后由前端展示/播放再进入分析。最后30秒不再开新题，当前问题有2分钟正常宽限，活跃读题/作答可延至目标后最多5分钟；纯规则见`code/core_engine/src/interview-lifecycle.ts`，决策表见[Agent组成与代码规范](agent-components.md)。到时完整回答在封存事务前保存，断连/旧回合心跳不能无限续期。`activity`使用既有`voice_activity` JSONB，不新增表/列；活动不作为评分证据，也不阻止已提交回答后的下一题发布。
 
 ### 4.5 报告、重练、比较与导出
 
@@ -321,7 +330,7 @@ seq 只表示本连接顺序，不作为跨重连持久事件游标。重连先�
 | 方向 | 事件 | 行为 |
 | --- | --- | --- |
 | 客户端 → 服务端 | audio.input / audio.input.end | 带片段/顺序/时间的音频输入；ASR final 不等于答完 |
-| 客户端 → 服务端 | user.answer.commit / user.answer.append | 明确答完或误截续答，复用 HTTP 归属、状态、幂等及事务服务 |
+| 客户端 → 服务端 | user.answer.commit | 当前题完整回答一次提交，复用HTTP归属、状态、幂等及事务服务；原始ASR分句不构成独立回答 |
 | 客户端 → 服务端 | user.interrupt / audio.playback.progress | 先停浏览器播放再取消活动代，保存实际播放边界 |
 | 客户端 → 服务端 | interview.finish / interview.interaction.settings | 复用结束和授权设置服务，不允许实时层另写业务状态 |
 | 客户端 → 服务端 | video.input / video.input.end | 阶段 4，当场授权且启用镜头才接收 |
@@ -410,7 +419,7 @@ Fastify、Zod/OpenAPI、Drizzle/PostgreSQL、pg-boss worker、同源代理与 Be
 
 tasks、outbox_events、idempotency_records、worker_heartbeats 等原基础设施继续承担投递、重试、租约和就绪判断；pg-boss 队列不替代业务任务表。任务结果发布与 succeeded 同事务完成。版本冲突、越权、重复请求、删除竞态、重启和取消必须回归；HTTP GET 不隐式触发模型。
 
-语音 WS、续答与播放回执仍按第 5 节合同执行，准备接口不替代媒体协议。实际运行与迁移命令统一见[运行指南](development.md)。
+语音WS、当前题单次提交与播放回执按第5节合同执行，准备接口不替代媒体协议。实际运行与迁移命令统一见[运行指南](development.md)。
 
 ## 实时语音开发分支接口补充
 

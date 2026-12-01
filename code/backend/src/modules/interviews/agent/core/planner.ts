@@ -28,8 +28,10 @@ import {
 import type { AdvanceContext } from './tools';
 import type { BackendConfig } from '../../../../foundation/config';
 import { ServiceError } from '../../../../foundation/errors';
-import { langChainFetch } from '../../../../foundation/agent/model';
+import { langChainFetch, recoverableModelFailure } from '../../../../foundation/agent/model';
 import { checkedGraph } from '../../../../foundation/agent/graph';
+import { reconcileMemory } from './memory';
+import { assertPreview, assertPolicyQuestion, assertQuestionIntent } from './guardrails';
 import { COMPETENCIES, PROFILE_GOALS, planningRoleContext } from '../../../knowledge/catalog';
 
 // 一、当前对话的合法动作、目标选择和证据锚点。
@@ -55,6 +57,9 @@ function canFinishAdvance(state: PlanningState) {
     canSuggestInterviewFinish(interview) &&
     (!modern ||
       pacing.phase === 'closing' ||
+      (!isHR &&
+        !missingFeedback.length &&
+        pacing.remaining_seconds <= interviewDurationMinutes(interview) * 18) ||
       last.main_question_index >= mainQuestionLimit(interviewDurationMinutes(interview))) &&
     (!modern ||
       !isHR ||
@@ -67,7 +72,7 @@ function canFinishAdvance(state: PlanningState) {
           ) ||
           (!semantic && context.memory?.focus === goal && last.answer_status === 'answered'),
       )) &&
-    (!hasCoverageTime || missingFeedback.length === 0) &&
+    (missingFeedback.length === 0 || (!semantic && !hasCoverageTime)) &&
     (isHR || !preparingBackground(grounding)) &&
     (isHR || grounding.actual_discussion_started)
   );
@@ -211,6 +216,7 @@ export function prepareAdvancePlan(
   snapshot: InterviewSnapshot,
   context: AdvanceContext,
 ) {
+  context = { ...context, memory: reconcileMemory(context.memory, interview.turns) };
   const release = snapshot.knowledge.agent_release!,
     last = interview.turns.at(-1)!;
   const semantic = snapshot.preparation_plan?.policy?.version === INTERVIEW_POLICY_VERSION;
@@ -227,7 +233,18 @@ export function prepareAdvancePlan(
     grounding.hypothetical_allowed = true;
     grounding.next_step = 'interview';
   }
-  const knowledgeChunks = knowledgeReady(grounding) ? context.retrieval.chunks : [];
+  const allowedSources = new Set(snapshot.knowledge.sources.map((source) => source.id));
+  const knowledgeChunks =
+    knowledgeReady(grounding) && context.retrieval.release === snapshot.knowledge.content_version
+      ? context.retrieval.chunks.filter(
+          (chunk) =>
+            chunk.release === snapshot.knowledge.content_version &&
+            chunk.types.includes(interview.configuration.interview_type) &&
+            chunk.goals.some((goal) => release.profile.goals.includes(goal)) &&
+            chunk.kind !== 'evaluation_reference' &&
+            chunk.source_refs.every((source) => allowedSources.has(source)),
+        )
+      : [];
   const policy = interviewPolicy(interview.configuration);
   const pacing = interviewPacing(interview, {
     ...context.memory!,
@@ -241,7 +258,7 @@ export function prepareAdvancePlan(
         semantic
           ? context.memory?.communication_observed === true
           : interview.turns.some((t) => t.answer_status === 'answered'),
-      );
+      ).filter((d) => !context.reportFeedback?.some((turn) => turn.dimensions.includes(d.key)));
   const sourceOptions = [...new Set(knowledgeChunks.flatMap((c) => c.source_refs))];
   const state = {
     interview,
@@ -321,12 +338,63 @@ export function assertMaterialEvidence(ref: MaterialEvidence, material: Personal
   )
     throw new ServiceError('invalid_model_output', 502, '简历引用不对应已确认原文');
 }
+export const DEFAULT_PLAN_NOTICE = '自动采用岗位默认观察计划';
+export const SOURCE_ANALYSIS_NOTICE = '未进行模型事实分析，仅保留已确认材料原文，需在对话中核对。';
+export function defaultPreparationPlan(
+  configuration: InterviewConfig,
+  limitation: string,
+): InterviewPreparationPlan {
+  return {
+    role_context: planningRoleContext(configuration),
+    policy: interviewPolicy(configuration),
+    goals: PROFILE_GOALS[configuration.interview_type].map((goal) => ({
+      goal,
+      focus: COMPETENCIES.find((card) => card.id === goal)!.evidence_wanted,
+      material_refs: [],
+    })),
+    limitations: [limitation],
+  };
+}
+export function sourceResumeAnalysis(material: PersonalMaterial, notice?: string): ResumeAnalysis {
+  return {
+    facts: Object.entries(materialFields(material))
+      .filter(([, text]) => text.trim() && !text.includes('[已移除]'))
+      .slice(0, 8)
+      .map(([field, text]) => ({
+        kind: field === 'skills' ? ('skill' as const) : ('experience' as const),
+        text: text.slice(0, 500),
+        evidence: {
+          material_id: material.id,
+          version: material.version,
+          field,
+          quote: text.slice(0, 500),
+        },
+      })),
+    clarification_points: notice ? [notice] : [],
+  };
+}
 export function createWorkflowModels(
   config: BackendConfig,
   fetcher: typeof fetch = fetch,
   log: (entry: object) => void = () => {},
 ) {
   const transport = langChainFetch(config, fetcher);
+  const failureFor = (error: unknown, signal: AbortSignal) =>
+    signal.aborted
+      ? new ServiceError('task_cancelled', 409, '准备任务已取消')
+      : error instanceof ServiceError
+        ? error
+        : error instanceof z.ZodError || error instanceof SyntaxError
+          ? new ServiceError('invalid_model_output', 502, '准备输出未通过检查', true)
+          : new ServiceError('internal_error', 500, '准备任务失败');
+  const recover =
+    <T>(workflow: string, fallback: () => T, signal: AbortSignal, repair: boolean) =>
+    (error: unknown): T => {
+      const failure = failureFor(error, signal);
+      if (!repair || !recoverableModelFailure(failure)) throw failure;
+      log({ workflow, node: 'recover', code: failure.code });
+      return fallback();
+    };
   async function call(
     schema: z.ZodType,
     input: unknown,
@@ -368,7 +436,7 @@ export function createWorkflowModels(
       const payload = await response.json();
       const choice = payload.choices?.[0];
       if (choice?.finish_reason !== 'stop' || typeof choice.message?.content !== 'string')
-        throw new Error('Incomplete model response');
+        throw new ServiceError('invalid_model_output', 502, '准备模型输出不完整', true);
       log({
         workflow: 'model',
         duration_ms: Math.round(performance.now() - started),
@@ -376,17 +444,11 @@ export function createWorkflowModels(
         usage: payload.usage,
       });
       return JSON.parse(choice.message.content) as unknown;
-    } catch {
-      throw new ServiceError(
-        signal.aborted
-          ? 'task_cancelled'
-          : timeout.aborted
-            ? 'provider_timeout'
-            : 'invalid_model_output',
-        502,
-        '准备生成失败，可重试或选择简化流程',
-        true,
-      );
+    } catch (error) {
+      if (signal.aborted) throw failureFor(error, signal);
+      if (timeout.aborted)
+        throw new ServiceError('provider_timeout', 502, '准备模型调用超时', true);
+      throw failureFor(error, signal);
     }
   }
   return {
@@ -458,6 +520,13 @@ export function createWorkflowModels(
         },
         signal,
         log,
+      ).catch(
+        recover(
+          'resume_analysis',
+          () => sourceResumeAnalysis(material, SOURCE_ANALYSIS_NOTICE),
+          signal,
+          repair,
+        ),
       );
     },
     prepare(
@@ -467,10 +536,12 @@ export function createWorkflowModels(
       signal: AbortSignal,
       repair = false,
       model = config.LLM_MODEL,
+      recent: { opening: string; topics: string[] }[] = [],
     ): Promise<InterviewPreparationPlan> {
       const goals = PROFILE_GOALS[configuration.interview_type];
       const schema = z
         .object({
+          opening: z.string().trim().min(6).max(120),
           goals: z
             .array(
               z
@@ -493,11 +564,26 @@ export function createWorkflowModels(
           prepare: (input) => {
             const role = planningRoleContext(input.configuration);
             const type = input.configuration.interview_type;
+            const policy = interviewPolicy(input.configuration);
+            const options =
+              type === 'hr'
+                ? policy.themes
+                    .filter((t) => ['motivation', 'learning', 'collaboration'].includes(t.goal))
+                    .map((t) => t.purpose)
+                : type === 'business_scenario'
+                  ? role.responsibilities
+                  : role.topics;
+            const recentTopics = new Set(recent.flatMap((r) => r.topics));
+            const entryTopic = options.find((topic) => !recentTopics.has(topic)) ?? options[0];
             return {
               configuration: input.configuration,
-              policy: interviewPolicy(input.configuration),
+              recent_interviewer_topics: recent,
+              entry_topic: entryTopic,
+              policy,
               goals,
               job_context: role,
+              opening_instructions:
+                'opening是一句邀请自我介绍的自然问句，围绕岗位、求职方向或学习背景。开场问句不加寒暄、不设定个人经历、不考技术。参考近期面试官开场和主题调整措辞及优先切入点，不能当作候选人经历。语音和视频用适合听清的短句。',
               task_context:
                 type === 'business_scenario' || type === 'mixed' ? role.responsibilities : [],
               question_materials:
@@ -520,10 +606,22 @@ export function createWorkflowModels(
               signal,
               repair,
               model,
-              600,
+              750,
             ),
           validate: (raw, prepared) => {
             const parsed = schema.parse(raw);
+            const priorOpenings = new Set(
+              recent.map((r) => r.opening.replace(/[\s。？?！!]/gu, '')),
+            );
+            const opening = [
+              parsed.opening,
+              `从你最近在学的一件事说起，能简单介绍一下自己吗？`,
+              `请从你对${prepared.job_context.job_title}这个方向的兴趣说起，做个简短的自我介绍。`,
+              '先聊聊你的背景吧，你想从哪段学习或实践经历介绍自己？',
+            ].find((q) => !priorOpenings.has(q.replace(/[\s。？?！!]/gu, '')))!;
+            assertPreview({ text: opening, acknowledgement: '' });
+            assertPolicyQuestion(opening, configuration);
+            assertQuestionIntent(opening, null);
             const policy = prepared.policy;
             if (parsed.goals.some((g) => g.evidence_indices.some((i) => !analysis?.facts[i])))
               throw new ServiceError('invalid_model_output', 502, '规划引用无效');
@@ -561,6 +659,8 @@ export function createWorkflowModels(
               });
             return {
               policy,
+              opening,
+              entry_topic: prepared.entry_topic,
               role_context: prepared.job_context,
               goals: ordered.slice(0, 6).map((g) => ({
                 goal: g.goal,
@@ -577,6 +677,17 @@ export function createWorkflowModels(
         },
         signal,
         log,
+      ).catch(
+        recover(
+          'interview_preparation',
+          () =>
+            defaultPreparationPlan(
+              configuration,
+              `${DEFAULT_PLAN_NOTICE}：模型规划连续失败；未补造个性化经历或能力结论。`,
+            ),
+          signal,
+          repair,
+        ),
       );
     },
   };
