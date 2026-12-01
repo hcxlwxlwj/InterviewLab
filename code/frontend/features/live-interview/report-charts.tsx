@@ -60,6 +60,10 @@ export function ReportDistribution({ report }: { report: InterviewReport }) {
   );
 }
 
+function formatAbilityScore(score: number | null) {
+  return score === null ? '尚未生成' : Number(score.toFixed(1)).toString();
+}
+
 export function AbilityRadar({
   feedback,
   pending = false,
@@ -92,7 +96,7 @@ export function AbilityRadar({
         {entries.map(([key, d]) => (
           <div key={key}>
             <span>{labels[key]}</span>
-            <strong>{Math.round(d.score!)} / 100</strong>
+            <strong>{formatAbilityScore(d.score)} / 100</strong>
             <meter min={0} max={100} value={d.score!} aria-label={labels[key]} />
           </div>
         ))}
@@ -111,7 +115,7 @@ export function AbilityRadar({
         className="ability-radar"
         viewBox="0 0 440 410"
         role="img"
-        aria-label={`能力雷达图：${entries.map(([key, d]) => `${labels[key]}${d.score === null ? '尚未生成' : `${d.score} 分`}`).join('，')}`}
+        aria-label={`能力雷达图：${entries.map(([key, d]) => `${labels[key]}${d.score === null ? '尚未生成' : `${formatAbilityScore(d.score)} 分`}`).join('，')}`}
       >
         {[25, 50, 75, 100].map((level) => (
           <polygon
@@ -163,7 +167,7 @@ export function AbilityRadar({
             <text key={key} x={x} y={y} textAnchor="middle" dominantBaseline="middle">
               {labels[key]}
               <tspan x={x} dy="24" className="radar-label-score">
-                {d.score ?? '尚未生成'}
+                {formatAbilityScore(d.score)}
               </tspan>
             </text>
           );
@@ -173,7 +177,7 @@ export function AbilityRadar({
         {entries.map(([key, d]) => (
           <div key={key}>
             <span>{labels[key]}</span>
-            <strong>{d.score ?? '尚未生成'}</strong>
+            <strong>{formatAbilityScore(d.score)}</strong>
           </div>
         ))}
       </div>

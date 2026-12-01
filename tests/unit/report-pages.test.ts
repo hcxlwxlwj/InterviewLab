@@ -268,6 +268,8 @@ test('complete report pages preserve real zero scores, insufficient evidence and
     assert.match(html, /数据分析师实习/);
     assert.match(html, /读取失败后保留已保存结果/);
     assert.match(html, /href="\/reports\/original\/practice"/);
+    assert.match(html, /href="\/me\/interviews"[^>]*>.*?返回面试记录/);
+    assert.match(html, /aria-current="page" href="\/reports\/original"/);
     assert.match(html, /导出报告/);
     assert.doesNotMatch(html, /未经人工校准/);
     assert.match(html, message);
@@ -328,6 +330,8 @@ test('whole practice pages retain question navigation, current answer feedback a
     assert.match(html, /逐题复盘与重练/);
     assert.match(html, /上次操作结果尚未确认/);
     assert.match(html, /href="\/reports\/original"/);
+    assert.match(html, /aria-current="page" href="\/reports\/original\/practice"/);
+    assert.match(html, /返回面试记录/);
     assert.match(html, /href="\/interview\/setup\?job=frontend"/);
     const navigation =
       html.match(/<nav[^>]*aria-label="按主问题浏览"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';

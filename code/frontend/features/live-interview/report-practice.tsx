@@ -19,6 +19,7 @@ import { ReviewConversationTurn } from './review-conversation';
 import { SpeechExpression } from './speech-expression';
 import { reviewAdvice } from './review-advice';
 import { Generating, isReportPending } from './report-progress';
+import { ReportBackLink, ReportNavigation } from './report-navigation';
 
 export type StartReportPractice = (
   interviewId: string,
@@ -261,14 +262,13 @@ export function PracticeReportPage({
 }) {
   return (
     <section className="report-practice-page">
+      <ReportBackLink />
       <div className="report-dialog-heading">
         <div>
           <h1>逐题复盘与重练</h1>
         </div>
-        <Link className="live-button secondary" href={`/reports/${id}`}>
-          面试报告
-        </Link>
       </div>
+      <ReportNavigation id={id} current="practice" />
       {notice}
       {isReportPending(report) && (
         <p className="notice" role="status">

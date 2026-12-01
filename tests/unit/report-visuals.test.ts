@@ -37,6 +37,23 @@ test('a whole-interview report renders all six radar axes including zero demonst
   assert.ok(!html.includes('未考察'));
 });
 
+test('ability scores display at most one decimal in radar and bars', () => {
+  const values = assessments.map((item, index) => ({
+    ...item,
+    score: index === 0 ? 84.333333333333 : index === 1 ? 85 : 60,
+  }));
+  const radar = renderToStaticMarkup(
+    React.createElement(AbilityRadar, { feedback: null, assessments: values }),
+  );
+  assert.match(radar, /84\.3/);
+  assert.ok(!radar.includes('84.333333333333'));
+  const bars = renderToStaticMarkup(
+    React.createElement(AbilityRadar, { feedback: null, assessments: values.slice(0, 2) }),
+  );
+  assert.match(bars, /84\.3 \/ 100/);
+  assert.match(bars, /85 \/ 100/);
+});
+
 test('a radar omits dimensions without scores and keeps all six when the interview covers them', () => {
   const partial = renderToStaticMarkup(
     React.createElement(AbilityRadar, {
