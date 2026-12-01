@@ -572,3 +572,61 @@ test('explicit completion without speech does not flush ASR or wait for a final 
   assert.equal(f.metrics().finishes, 0);
   assert.equal(f.answers.length, 0);
 });
+
+test('voice statistics persist alongside generation and exclude playback, muted audio and hold silence', async (t) => {
+  const f = create();
+  t.after(() => f.session.close());
+  await startListening(f);
+  f.session.control({ type: 'capture_state', enabled: true });
+  const pcm = new Uint8Array(6400),
+    view = new DataView(pcm.buffer);
+  for (let i = 0; i < 6400; i += 2) view.setInt16(i, 3276, true);
+  f.session.control({ type: 'speech_start' });
+  f.session.audio(pcm);
+  f.session.control({ type: 'capture_state', enabled: false });
+  f.session.audio(pcm);
+  f.session.control({ type: 'capture_state', enabled: true });
+  f.session.control({ type: 'hold', enabled: true });
+  f.session.audio(new Uint8Array(6400));
+  f.session.control({ type: 'hold', enabled: false });
+  f.session.audio(pcm);
+  f.recognize({ text: '我先记录耗时，再验证效果。', final: true });
+  f.session.control({ type: 'speech_end' });
+  await waitFor(() => f.answers.length === 1);
+  await f.session.statisticsSettled();
+  const observation = f.observations.at(-1) as {
+    speaking_ms: number;
+    pause_count: number;
+    finalized: boolean;
+    text_chars: number;
+  };
+  assert.equal(observation.speaking_ms, 400);
+  assert.equal(observation.pause_count, 0);
+  assert.equal(observation.finalized, true);
+  assert.ok(observation.text_chars > 0);
+  assert.equal(f.fixture.view.generation_status, 'pending');
+});
+
+test('slow observation storage does not delay answer submission or next-question generation', async (t) => {
+  const f = create();
+  t.after(() => f.session.close());
+  await startListening(f);
+  let release!: () => void;
+  const stored = new Promise<void>((r) => (release = r));
+  t.after(() => release());
+  f.service.recordVoiceObservation = async () => {
+    await stored;
+  };
+  f.session.control({ type: 'capture_state', enabled: true });
+  f.session.control({ type: 'speech_start' });
+  const pcm = new Uint8Array(6400);
+  const view = new DataView(pcm.buffer);
+  for (let i = 0; i < 6400; i += 2) view.setInt16(i, 3276, true);
+  f.session.audio(pcm);
+  f.recognize({ text: '我先验证，再记录结果。', final: true });
+  f.session.control({ type: 'speech_end' });
+  await waitFor(() => f.answers.length === 1);
+  assert.equal(f.fixture.view.generation_status, 'pending');
+  release();
+  await f.session.statisticsSettled();
+});

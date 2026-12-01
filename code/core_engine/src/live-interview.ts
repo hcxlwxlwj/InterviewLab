@@ -22,7 +22,9 @@ export interface InterviewConfig {
 }
 /** A restored setup or a new practice based on a historical text interview starts in voice. */
 export function configForNewInterview(config: InterviewConfig): InterviewConfig {
-  return config.interaction_mode === 'text_fallback' ? { ...config, interaction_mode: 'realtime_voice' } : config;
+  return config.interaction_mode === 'text_fallback'
+    ? { ...config, interaction_mode: 'realtime_voice' }
+    : config;
 }
 export interface InterviewKnowledge {
   agent_release?: KnowledgeRelease;
@@ -190,6 +192,9 @@ export interface SpeechExpressionObservation {
 }
 export interface InterviewReport {
   speech_expression?: { voice_answers: number; observations: SpeechExpressionObservation[] };
+
+  delivery_feedback?: import('./delivery-feedback').DeliveryFeedback;
+  voice_analysis?: import('./voice-analysis').VoiceAnalysisReport;
   feedback_observations?: import('./feedback-template').FeedbackObservation[];
   advice_task_id?: string;
   advice_status?: 'pending' | 'ready' | 'failed';

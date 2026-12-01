@@ -111,7 +111,7 @@ test('setup keeps material errors distinct from an empty optional resume list', 
 test('all answer modes retain the matching privacy guidance and summary label', () => {
   for (const [mode, label, guidance] of [
     ['realtime_voice', '语音面试', '准备时授权麦克风'],
-    ['realtime_video', '视频面试', '画面不上传、不录像'],
+    ['realtime_video', '视频面试', '同意画面分析后才上传低频截图'],
   ] as const) {
     const configuration = model({ config: { ...model().config, interaction_mode: mode } });
     const fields = panels(configuration, true);

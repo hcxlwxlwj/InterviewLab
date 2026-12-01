@@ -8,6 +8,7 @@ export interface VoiceCapabilities {
   silence_ms: number;
 }
 export type VoiceClientEvent =
+  | { type: 'capture_state'; enabled: boolean }
   | { type: 'speech_start' }
   | { type: 'speech_end' }
   | { type: 'commit' }

@@ -52,7 +52,7 @@ npm run dev:api
 
 - `GET /api/v1/interviews/:id/voice/capabilities`：仅本人读取，返回是否可用及说明，不返回配置值或密钥。
 - `WS /api/v1/interviews/:id/voice`：同源 Cookie 身份和资源归属校验；必须携带与 `PUBLIC_ORIGIN` 相符的 Origin。原 Next.js 外部重写负责开发代理，生产反向代理必须允许 WebSocket Upgrade，不能缓存或缓冲实时帧。
-- 上行二进制为 PCM；控制事件有 `speech_start`、`speech_end`、`commit`、`hold`、`interrupt`、`repeat`、`playback` 和 `ping`。下行 JSON 包括转写、面试状态、播报标识、PCM base64 块和经过脱敏的错误；核心 DTO 位于 `code/core_engine/src/voice.ts`。
+- 上行二进制为 PCM；控制事件有 `speech_start`、`speech_end`、`commit`、`hold`、`capture_state`、`interrupt`、`repeat`、`playback` 和 `ping`。下行 JSON 包括转写、面试状态、播报标识、PCM base64 块和经过脱敏的错误；核心 DTO 位于 `code/core_engine/src/voice.ts`。
 - `submitting`可带`expected_revision`和`expected_text`核对本次完整保存结果；只有回合、版本及全文均匹配时才清理对应未提交草稿。每题首次提交revision为1，同一幂等请求重放只确认原保存。面试完成后的结束语复用`speech_*`流，不创建新题或写入评分证据；浏览器停止采集并等播放结束，再进入复盘，最多等待15秒。
 - 2026-12-01取消`POST /api/v1/interviews/:id/voice/continue`和提交后的追加/打断生成入口，所有模式只调用当前题一次`answer`；结束时可保存当前待回答题的草稿，不能追加到已提交题目。历史多revision记录继续可读，不改写历史数据。
 - 新增迁移 `0005_massive_marvex.sql`，历史回合默认 `input_mode=text_fallback`，语音回答记为 `voice`；不修改历史迁移。报告和重练继续使用确认保存的 answer_text/revision。
@@ -124,7 +124,7 @@ flowchart TB
   L --> X[关闭、结束或离页释放轨道]
 ```
 
-摄像头与屏幕共享默认关闭，必须点击并经浏览器授权。当前画面只作本机预览，没有上传、录像、远程数字人视频服务或视觉分析。拒绝授权可继续文字或语音，不产生视觉分数。共享屏幕再次开启需要重新选择窗口。
+摄像头与屏幕共享默认关闭，必须点击并经浏览器授权。摄像头默认只作本机预览；用户在视频房间勾选画面分析后才低频截图上传至图片模型。不录制视频，共享屏幕始终仅本机预览。拒绝授权可继续文字或语音，不产生视觉分数。共享屏幕再次开启需要重新选择窗口。
 
 形象素材为 `code/frontend/public/avatars/interviewer-reference-sprite.png`，源于此前用户提供参考图制作的两帧开闭口素材。只根据实际播放 PCM 音量混合嘴部区域，排队音频不驱动，静音与打断后闭口。这是基础动画，不是音素级口型或远端真人。
 
@@ -144,3 +144,9 @@ flowchart TB
 ### 播报保护的连接保活修复
 
 真实服务对照测试发现：ASR 建连后不发送音频包，约 8 秒返回错误码 45000081；按 200ms 发送静音包的连接通过 15 秒观察。播报期间必须持续转发等长全零 PCM 保活，不能直接丢弃传输；候选人声音、VAD 和识别结果仍被隔离，播放回执后的重新识别流程保持不变。该观察不代表任意长时间静音或全部网络环境均已验收。
+
+## 作答期间并行声音统计
+
+现有16kHz PCM 收音在后端同步累计有效发声、片段时长、至少800ms的内部停顿、加权相对音量和削波比例，内存仅保留计数器。每5秒异步保存累计快照，提交回答及断开连接时补写，与问答生成和内容分析并行；不新增声音模型调用、不存原始音频。语音和视频模式共用本链路。
+
+客户端 capture_state 明确实际收音状态，播报/静音和主动思考的静默不作为停顿。数值来自能量阈值估计，不代替专业声学测量。结束后 GET /api/v1/interviews/{id}/voice-analysis 或内容报告的 voice_analysis 读取整场/逐题指标及覆盖状态；进行中隐藏指标，旧记录或采集中断明确展示缺失/不完整。具体字段和计数口径见[报告模块对接说明](../../code/backend/src/modules/reports/README.md)。

@@ -39,9 +39,21 @@ const environmentSchema = z.object({
     .string()
     .optional()
     .transform((value) => value?.trim()),
+  VISION_MODEL: z
+    .string()
+    .max(200)
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  VISION_BASE_URL: optionalUrl,
+  VISION_API_KEY: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  VISION_TIMEOUT_MS: z.coerce.number().int().min(100).max(45000).optional(),
   LLM_MODEL: z.string().min(1).max(200).default('ecnu-plus'),
   LLM_OUTPUT_MODE: z.enum(['json_object', 'json_schema']).default('json_object'),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(100).max(45000).default(25000),
+  INTERVIEW_ADVANCE_TIMEOUT_MS: z.coerce.number().int().min(100).max(45000).default(12000),
   REPORT_SUMMARY_TIMEOUT_MS: z.coerce.number().int().min(100).max(45000).default(45000),
   VOICE_ENABLED: z
     .enum(['true', 'false'])
@@ -76,8 +88,9 @@ export function loadConfig(env: Record<string, unknown> = process.env): BackendC
     throw new ConfigurationError('Knowledge preview is unavailable in production');
   if (config.KNOWLEDGE_DATABASE_URL && !/^postgres(ql)?:\/\//.test(config.KNOWLEDGE_DATABASE_URL))
     throw new ConfigurationError('Knowledge database requires PostgreSQL');
-  if (config.LLM_BASE_URL) {
-    const endpoint = new URL(config.LLM_BASE_URL);
+  for (const name of ['LLM_BASE_URL', 'VISION_BASE_URL'] as const) {
+    if (!config[name]) continue;
+    const endpoint = new URL(config[name]);
     if (
       !['https:', 'http:'].includes(endpoint.protocol) ||
       endpoint.username ||
@@ -86,7 +99,7 @@ export function loadConfig(env: Record<string, unknown> = process.env): BackendC
       endpoint.hash
     )
       throw new ConfigurationError(
-        'Invalid configuration: LLM_BASE_URL must be an HTTP API base URL without credentials, query or fragment',
+        `Invalid configuration: ${name} must be an HTTP API base URL without credentials, query or fragment`,
       );
   }
   const origin = new URL(config.PUBLIC_ORIGIN);

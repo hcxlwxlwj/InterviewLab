@@ -1,3 +1,8 @@
+import {
+  buildDeliveryFeedback,
+  type VoiceAnalysisReport,
+  type VideoAnalysisReport,
+} from '@interviewlab/core';
 import { randomUUID } from 'node:crypto';
 import type {
   InterviewReport,
@@ -62,7 +67,35 @@ export function createReportsService(
       context?: { runtime_version?: string; model: string },
     ): Promise<Pick<InterviewComparison, 'changes' | 'remaining_gaps' | 'limitations'>>;
   },
+  media?: { readVideo: (identity: RequestIdentity, id: string) => Promise<VideoAnalysisReport> },
 ) {
+  async function deliveryFeedback(
+    identity: RequestIdentity,
+    id: string,
+    voice?: VoiceAnalysisReport,
+    evaluations?: InterviewReport['evaluations'],
+  ) {
+    const interview = await interviews.read(identity, id);
+    const [audio, video] = await Promise.all([
+      voice ?? interviews.readVoiceAnalysis(identity, id),
+      media?.readVideo(identity, id),
+    ]);
+    if (!evaluations && ['completed', 'failed'].includes(interview.status)) {
+      const row = await repository.reportByInterview(database.pool, identity.owner_id, id);
+      evaluations = row?.result
+        ? aggregateReport(
+            await interviews.readReportState(identity, id),
+            {
+              ...row.result,
+              version: row.version,
+              status: row.status as InterviewReport['status'],
+            },
+            await repository.evaluationRows(database.pool, row.id),
+          ).evaluations
+        : [];
+    }
+    return buildDeliveryFeedback(interview, audio, video, evaluations);
+  }
   function evaluationContext(state: InterviewState, turn: InterviewState['view']['turns'][number]) {
     const group = state.view.turns.filter(
       (t) => t.main_question_index === turn.main_question_index,
@@ -187,7 +220,18 @@ export function createReportsService(
       { ...row.result, version: row.version, status: row.status as InterviewReport['status'] },
       await repository.evaluationRows(database.pool, row.id),
     );
+    if (
+      state.view.configuration.interaction_mode !== 'text_fallback' ||
+      state.view.turns.some((t) => t.input_mode === 'voice')
+    )
+      report.voice_analysis = await interviews.readVoiceAnalysis(identity, interviewId);
     // Original report is immutable after practice; GET never triggers regeneration.
+    report.delivery_feedback = await deliveryFeedback(
+      identity,
+      interviewId,
+      report.voice_analysis,
+      report.evaluations,
+    );
     report.needs_refresh = false;
     report.practice_history = [];
     const rootId = state.view.parent_interview_id ?? interviewId;
@@ -723,6 +767,7 @@ export function createReportsService(
       );
     },
     getComparison,
+    deliveryFeedback,
     async request(identity: RequestIdentity, id: string, body: ReportRequest, key: string) {
       await withIdempotency(
         database,

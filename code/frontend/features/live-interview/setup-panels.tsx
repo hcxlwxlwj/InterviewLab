@@ -153,7 +153,8 @@ function SetupMediaPrivacy({ model }: { model: SetupConfiguration }) {
   return (
     <div className="setup-media-status">
       <span>
-        <Mic size={14} />准备时授权麦克风
+        <Mic size={14} />
+        准备时授权麦克风
       </span>
       <span>
         {video ? <Camera size={14} /> : <CameraOff size={14} />}
@@ -184,13 +185,11 @@ function SetupInteraction({ model }: { model: SetupConfiguration }) {
       <SetupMediaPrivacy model={model} />
       {model.config.interaction_mode === 'realtime_video' && (
         <p className="field-help">
-          画面不上传、不录像。屏幕共享需手动开启。
+          开始时申请麦克风和摄像头权限，屏幕共享需手动开启。摄像头默认仅本机预览，在视频房间同意画面分析后才上传低频截图；不录像，共享画面不上传。
         </p>
       )}
       {model.config.interaction_mode === 'realtime_voice' && (
-        <p className="field-help">
-          麦克风不可用时，可以改用打字。
-        </p>
+        <p className="field-help">麦克风不可用时，可以改用打字。</p>
       )}
     </SetupPanel>
   );

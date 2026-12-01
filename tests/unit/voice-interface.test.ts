@@ -262,6 +262,22 @@ test('video room renders a separate call layout without acquiring camera or repl
   assert.match(html, /视频中的完整旧题补充/);
   assert.match(html, /复制草稿/);
   assert.doesNotMatch(html, /voice-orb|srcObject=|<video/);
+  const samplingHtml = renderToStaticMarkup(
+    React.createElement(VideoInterviewWorkspace, {
+      ...workspace,
+      voice,
+      analysisInterview: {
+        id: 'sample',
+        status: 'in_progress',
+        configuration: { interaction_mode: 'realtime_video' },
+        turns: [],
+      } as any,
+    }),
+  );
+  assert.match(samplingHtml, /摄像头关闭/);
+  assert.doesNotMatch(samplingHtml, /同意开启摄像头画面分析/);
+  assert.doesNotMatch(samplingHtml, /每15秒|服务商接收图片|本站仅保存分析结果/);
+  assert.doesNotMatch(samplingHtml, /checked=""/);
 
   // The video room shares the same notice slot and duration budget as the text/voice rooms.
   const timeDecision = renderToStaticMarkup(

@@ -96,7 +96,11 @@ export function voiceFixture() {
     },
   };
   const copy = () => structuredClone(view);
+  const observations: unknown[] = [];
   const service: VoiceInterviews = {
+    async recordVoiceObservation(_identity, _id, turnId, value) {
+      observations.push({ turnId, ...value });
+    },
     async read(principal) {
       if (principal.owner_id !== 'voice-owner')
         throw new ServiceError('not_found', 404, '不可读取');
@@ -131,6 +135,7 @@ export function voiceFixture() {
     events,
     answers,
     receipts,
+    observations,
     speeches,
     get view() {
       return copy();

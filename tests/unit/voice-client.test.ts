@@ -249,12 +249,13 @@ test('a submitted answer locks capture through thinking and the next question pl
     await f.client.start();
     f.ready();
     f.audio(0);
-    const before = f.sent.length;
     const oldEpoch = f.captureCommands.at(-1)!.epoch;
     f.server({ type: 'submitting', turn_id: 'current', text: '第一段回答' });
     const epoch = f.captureCommands.at(-1)!.epoch;
     assert.ok(epoch > oldEpoch);
     assert.equal(f.track.enabled, false);
+    // Submitting legitimately synchronizes capture_state; measure stale audio from here.
+    const before = f.sent.length;
     f.vad('speech_start', oldEpoch);
     f.audio(0.5, oldEpoch);
     assert.equal(

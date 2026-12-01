@@ -1,3 +1,5 @@
+import { deliveryFeedbackSchema } from './delivery-schema';
+import { voiceAnalysisSchema } from '../interviews/voice/observations';
 import { z } from 'zod';
 import type { InterviewReport, ReportRequest } from '@interviewlab/core';
 import {
@@ -40,6 +42,9 @@ export const reportSchema = z.object({
       ),
     })
     .optional(),
+
+  delivery_feedback: deliveryFeedbackSchema.optional(),
+  voice_analysis: voiceAnalysisSchema.optional(),
   feedback_observations: z.array(feedbackObservationOutput).length(6).optional(),
   advice_task_id: z.string().optional(),
   advice_status: z.enum(['pending', 'ready', 'failed']).optional(),

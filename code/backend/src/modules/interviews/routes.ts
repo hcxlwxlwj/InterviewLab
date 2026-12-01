@@ -1,3 +1,5 @@
+import { registerVideoAnalysisRoutes } from './video/routes';
+import type { VideoAnalysisService } from './video/service';
 import { z } from 'zod';
 import type { Interview, RequestIdentity } from '@interviewlab/core';
 import type { BackendModule } from '../contracts';
@@ -24,6 +26,7 @@ export const writeHeaders = z
 export function interviewsModule(
   service?: LiveInterviewsService,
   voice?: VoiceOptions,
+  video?: VideoAnalysisService,
 ): BackendModule {
   return {
     name: 'interviews',
@@ -36,6 +39,7 @@ export function interviewsModule(
         return service;
       };
       registerInterviewEvents(app, context, ready);
+      registerVideoAnalysisRoutes(app, context, video);
       if (voice) registerVoiceRoutes(app, context, ready, voice);
       app.get<{ Querystring: { limit: number; cursor?: string; job?: string; status?: string } }>(
         '/interviews',

@@ -1,3 +1,5 @@
+import { recordVoiceObservation, readVoiceAnalysis } from './voice/observations';
+import type { VoiceCaptureObservation } from '@interviewlab/core';
 import type { InterviewPreparationService } from './preparation';
 import { experiencePolicy, knowledgeReady } from './experience';
 import {
@@ -734,6 +736,14 @@ export function createInterviewsService(
         await reports.prepare?.(tx, state);
         await advanceAfterAnswer(tx, state);
       }),
+    recordVoiceObservation: (
+      identity: RequestIdentity,
+      id: string,
+      turnId: string,
+      value: VoiceCaptureObservation,
+    ) => recordVoiceObservation(database, identity, id, turnId, value),
+    readVoiceAnalysis: (identity: RequestIdentity, id: string) =>
+      readVoiceAnalysis(database, identity, id),
     async recordVoicePlayback(
       identity: RequestIdentity,
       id: string,
@@ -857,7 +867,10 @@ export function createInterviewsService(
         async (tx) => {
           // Lock the source so deletion cannot race creation.
           await loadInterview(tx.client, identity.owner_id, id, true);
-          const state = newInterviewState(identity.owner_id, configForNewInterview(original.view.configuration));
+          const state = newInterviewState(
+            identity.owner_id,
+            configForNewInterview(original.view.configuration),
+          );
           state.snapshot = original.snapshot;
           if (original.snapshot?.runtime_version === 'graph-v1')
             state.view.preparation = { status: 'ready', task_id: null, error_code: null };

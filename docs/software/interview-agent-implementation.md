@@ -109,6 +109,7 @@ LLM_MODEL=ecnu-plus
 LLM_API_KEY=
 LLM_OUTPUT_MODE=json_object
 LLM_TIMEOUT_MS=25000
+INTERVIEW_ADVANCE_TIMEOUT_MS=12000
 ```
 
 地址与模型名默认采用 [ChatECNU 官方配置](https://developer.ecnu.edu.cn/vitepress/llm/index.html)。密钥仅填本机 `.env` 或服务端环境，不使用 `NEXT_PUBLIC_`。配置修改后重启 API 和 worker。兼容协议使用 `/chat/completions`，默认 JSON 对象和服务端 Zod 校验；严格 JSON Schema 只在供应商支持时显式开启。LangChain SDK maxRetries=0，不进行隐藏重试，每任务最多两次模型调用，第二次附带修复提醒。
@@ -470,7 +471,7 @@ sequenceDiagram
 | --- | --- |
 | 输出 | 支持 json_object / json_schema，Zod 校验结构；finish_reason 必须 stop；截断不能当完整成功 |
 | 流式 | LangChain chunk 转为已有 SSE 解析合同，保留结束原因及用量；正文上限 65536 字符 |
-| 取消与超时 | AbortSignal 贯穿图、模型与流；LLM_TIMEOUT_MS；错误统一脱敏 |
+| 取消与超时 | AbortSignal 贯穿图、模型与流；面试推进用 INTERVIEW_ADVANCE_TIMEOUT_MS（默认 12 秒，超时一次后直接走确定性回退，不再等第二个完整超时）；其他能力用 LLM_TIMEOUT_MS；错误统一脱敏 |
 | 重试 | ChatOpenAI maxRetries=0；任务 max_attempts=2，避免嵌套重试扩大费用 |
 | 冻结 | 会话快照冻结模型；分析键包含模型；重启或修改默认配置不改变既有准备输入 |
 | 用量与日志 | 只记录任务/节点、耗时、用量、错误码和必要标识，不记录简历或模型全文 |

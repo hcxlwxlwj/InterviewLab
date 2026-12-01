@@ -1,0 +1,109 @@
+{
+  "interview_id": "39f8ad6b-5c18-4161-9db1-a49067ffeb6b",
+  "version": "delivery-feedback-v1",
+  "finalized": true,
+  "pending": false,
+  "status": "ready",
+  "coverage": {
+    "transcript_turns": 1,
+    "voice_turns": 0,
+    "video_samples": 1
+  },
+  "recommendations": [
+    {
+      "id": "fillers:0cc488f9-1495-42f2-af77-6a8d84c378c3",
+      "category": "expression",
+      "title": "用自然停顿替代连续填充音",
+      "observation": "此题转写中出现3处句首“嗯/呃”片段，可结合识别准确性复核。",
+      "advice": "想词时先停一下，再说下一句完整观点。保留有意义的回应词，不必追求完全没有语气词。",
+      "rewrite": {
+        "before": "嗯，我先检查请求。呃，我发现有重复调用。嗯，我合并了请求。",
+        "after": "我先检查请求。我发现有重复调用。我合并了请求。"
+      },
+      "practice": "用此题原回答重讲一遍：每次想说“嗯/呃”时先安静停一下，准备好下一句再继续。比较两次表达是否更清楚。",
+      "evidence": [
+        {
+          "type": "transcript",
+          "turn_id": "0cc488f9-1495-42f2-af77-6a8d84c378c3",
+          "revision": 1,
+          "quote": "嗯，我先检查请求。呃，我发现有重复调用。嗯，我合并了请求。"
+        }
+      ],
+      "source_ids": [
+        "pause-toastmasters",
+        "feedback-2007"
+      ]
+    },
+    {
+      "id": "video:head_down",
+      "category": "video",
+      "title": "调整镜头位置，练习自然抬头交流",
+      "observation": "1张成功分析的截图中，1张出现头部朝下；仅代表这些采样时刻。",
+      "advice": "将镜头放到眼睛附近高度，把提纲放在镜头附近。说结论和总结时自然抬头看向镜头，听题时可以看屏幕，无需全程盯镜头。",
+      "rewrite": null,
+      "practice": "对着镜头回答同一道题，只保留关键词提纲；练习在开头和收尾看向镜头。",
+      "evidence": [
+        {
+          "type": "video_sample",
+          "turn_id": "0cc488f9-1495-42f2-af77-6a8d84c378c3",
+          "sample_id": "b1f109d8-5029-4ffd-b0a6-30c769b3a1a3",
+          "captured_at": "2026-12-01T04:02:00Z"
+        }
+      ],
+      "source_ids": [
+        "video-princeton"
+      ]
+    }
+  ],
+  "practice_guides": [
+    {
+      "title": "经历类问题的结构练习",
+      "instruction": "选择一道经历题，按背景、任务、本人行动、结果讲清楚。没有测量过的结果如实说明，不编造数字；不需要把技术定义题套进此结构。",
+      "source_ids": [
+        "star-uw"
+      ]
+    },
+    {
+      "title": "表达节奏练习",
+      "instruction": "先组织下一句再开口，在观点之间自然停顿。此为通用练习，不表示本场语速或停顿存在问题。",
+      "source_ids": [
+        "pause-toastmasters"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "feedback-2007",
+      "title": "Hattie & Timperley (2007), The Power of Feedback",
+      "url": "https://doi.org/10.3102/003465430298487",
+      "type": "research",
+      "application": "借鉴任务、过程与下一步练习的反馈结构；并非面试评分阈值的验证依据。"
+    },
+    {
+      "id": "pause-toastmasters",
+      "title": "Toastmasters: 9 Surprising Ways You Can Benefit From a Pause (2023)",
+      "url": "https://www.toastmasters.org/magazine/magazine-issues/2023/aug/power-pauses",
+      "type": "speaking_guidance",
+      "application": "用自然停顿组织思路、减少重复填充音；不要求零语气词。"
+    },
+    {
+      "id": "star-uw",
+      "title": "University of Washington: STAR Method of Interviewing",
+      "url": "https://careers.uw.edu/resources/star-method-of-interviewing/",
+      "type": "career_guidance",
+      "application": "经历类回答按背景、任务、本人行动和结果组织；技术定义题不强套 STAR。"
+    },
+    {
+      "id": "video-princeton",
+      "title": "Princeton: Information for Candidates During Virtual Interviews",
+      "url": "https://hr.princeton.edu/information-candidates-during-virtual-interviews",
+      "type": "career_guidance",
+      "application": "视频面试的光线、镜头交流与设备检查建议；不据外貌或姿态推断能力。"
+    }
+  ],
+  "limitations": [
+    "转写可能省略语气词，未检出不等于没有。",
+    "语速与相对音量没有统一的面试合格阈值；建议不计入能力评分。",
+    "低频截图只代表采样时刻，不能判断全程注视、注意力或情绪。"
+  ]
+}

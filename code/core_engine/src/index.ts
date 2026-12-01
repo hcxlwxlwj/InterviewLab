@@ -21,3 +21,8 @@ export * from './performance-profile';
 export * from './interview-policy';
 export * from './interview-response';
 export * from './interview-lifecycle';
+
+export * from './video-analysis';
+export * from './voice-analysis';
+
+export * from './delivery-feedback';

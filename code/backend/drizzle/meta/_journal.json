@@ -99,6 +99,20 @@
       "when": 1795620000000,
       "tag": "0013_interview_question_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796083200000,
+      "tag": "0014_interview_video_analysis",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796169600000,
+      "tag": "0015_video_analysis_model",
+      "breakpoints": true
     }
   ]
 }

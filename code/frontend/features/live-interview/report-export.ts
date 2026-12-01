@@ -25,6 +25,32 @@ const findings = (items: InterviewFinding[]) =>
     )
     .join('');
 
+function voiceAnalysisHtml(report: InterviewReport): string {
+  const analysis = report.voice_analysis;
+  if (!analysis) return '';
+  const metrics = analysis.metrics;
+  if (!metrics) return '<h2>声音表现</h2><p>本场尚未采集可用声音指标。</p>';
+  return `<h2>声音表现</h2><p>采集覆盖 ${analysis.coverage.observed_turns}/${analysis.coverage.voice_answer_turns} 个语音回答${analysis.status === 'partial' ? '，部分采集不完整' : ''}。</p><p>有效发声 ${(metrics.speaking_duration_ms / 1000).toFixed(1)} 秒；语速 ${metrics.speech_rate_chars_per_minute ?? '暂无'} 字符/分钟；片段内停顿 ${metrics.pause_count} 次，共 ${(metrics.pause_duration_ms / 1000).toFixed(1)} 秒；相对数字音量 ${metrics.mean_volume_dbfs ?? '暂无'} dBFS。</p><p>语速含有效片段内停顿，停顿次数仅统计至少0.8秒的静音。音量受设备和降噪设置影响，统计仅供本人练习参考。</p>`;
+}
+
+function deliveryFeedbackHtml(report: InterviewReport): string {
+  const feedback = report.delivery_feedback;
+  if (!feedback) return '';
+  return `<h2>表达与视频改进建议</h2>${feedback.recommendations
+    .map(
+      (r) =>
+        `<h3>${escape(r.title)}</h3><p>观察依据：${escape(r.observation)}</p>${r.evidence.map((e) => `<p>${escape(e.type === 'transcript' ? `原句：${e.quote}` : e.type === 'video_sample' ? `采样时间：${e.captured_at}` : `${e.metric} = ${e.value}`)}</p>`).join('')}<p>建议：${escape(r.advice)}</p>${r.rewrite ? `<p>改写示例：${escape(r.rewrite.after)}</p>` : ''}<p>下次练习：${escape(r.practice)}</p><p>参考：${r.source_ids
+          .map((id) => {
+            const s = feedback.sources.find((s) => s.id === id);
+            return s ? `<a href="${escape(s.url)}">${escape(s.title)}</a>` : '';
+          })
+          .join('；')}</p>`,
+    )
+    .join(
+      '',
+    )}<h3>通用练习方法（非本场问题判断）</h3>${feedback.practice_guides.map((g) => `<p>${escape(g.title)}：${escape(g.instruction)}</p>`).join('')}<h3>判断范围</h3>${feedback.limitations.map((l) => `<p>${escape(l)}</p>`).join('')}`;
+}
+
 /** A complete printable snapshot; all interview/model text is escaped, with no remote assets. */
 export function reportExportHtml(interview: Interview, report: InterviewReport): string {
   const progress = report.analysis_progress;
@@ -51,9 +77,10 @@ export function reportExportHtml(interview: Interview, report: InterviewReport):
     '',
   )}</tbody></table><p>综合分：${templateTotal.score === null ? `暂不计算（已评价权重 ${templateTotal.coverage}/100）` : `${templateTotal.score}/100（已评价权重 ${templateTotal.coverage}/100，按六维权重加权）`}。</p>`;
 
-  const sources = report.analysis_metadata?.scoring_rubric_version === FRONTEND_RUBRIC_VERSION
-    ? '<h2>评分方法来源</h2>' + list(REPORT_RUBRIC.methods.map((m) => m.name + ' · ' + m.url))
-    : '';
+  const sources =
+    report.analysis_metadata?.scoring_rubric_version === FRONTEND_RUBRIC_VERSION
+      ? '<h2>评分方法来源</h2>' + list(REPORT_RUBRIC.methods.map((m) => m.name + ' · ' + m.url))
+      : '';
 
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escape(interview.job_title)} · 面试复盘报告</title><style>
   @page { size: A4; margin: 18mm; }
@@ -94,7 +121,7 @@ export function reportExportHtml(interview: Interview, report: InterviewReport):
     })
     .join(
       '',
-    )}${sources}<footer>InterviewLab · 报告仅供个人练习复盘。包含个人回答，请妥善保存。</footer></body></html>`;
+    )}${sources}${deliveryFeedbackHtml(report)}${voiceAnalysisHtml(report)}<footer>InterviewLab · 报告仅供个人练习复盘。包含个人回答，请妥善保存。</footer></body></html>`;
 }
 
 /** Use the browser's local PDF renderer; no private report is uploaded or persisted by an export service. */
