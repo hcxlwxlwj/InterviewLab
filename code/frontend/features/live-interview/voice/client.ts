@@ -189,7 +189,7 @@ export class RealtimeVoiceClient {
         const event = JSON.parse(data) as VoiceServerEvent;
         if (event.type === 'ready') {
           this.ready = true;
-          this.send({ type: 'capture_state', enabled: !this.muted && !this.outputActive });
+          this.send({ type: 'capture_state', enabled: !this.muted && !this.outputActive && this.inputAllowed });
           clearTimeout(this.timeout);
           this.readyEvent = event;
           this.publishReady();
@@ -332,7 +332,7 @@ export class RealtimeVoiceClient {
     }
   }
   private applyCaptureState() {
-    this.send({ type: 'capture_state', enabled: !this.muted && !this.outputActive });
+    this.send({ type: 'capture_state', enabled: !this.muted && !this.outputActive && this.inputAllowed });
     this.media?.getAudioTracks().forEach((track) => {
       track.enabled = !this.muted && !this.outputActive && this.inputAllowed;
     });
