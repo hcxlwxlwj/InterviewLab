@@ -122,6 +122,37 @@ test('video advice excludes dark/uncertain posture, cites actual samples and doe
   assert.ok(result.recommendations.some((r) => r.id === 'video:framing'));
   assert.ok(deliveryFeedbackSchema.safeParse(result).success);
 });
+test('camera advice survives a turn whose transcript was never submitted', () => {
+  const interview = fixture();
+  interview.turns[0].answer_status = 'waiting';
+  interview.turns[0].answer_text = null;
+  const sample = (turnId: string): VideoAnalysisReport['samples'][number] => ({
+    sample_id: randomUUID(),
+    turn_id: turnId,
+    captured_at: new Date().toISOString(),
+    status: 'succeeded',
+    observation: { quality: 'usable', head_direction: 'down', framing: 'centered' },
+    error_code: null,
+  });
+  const video: VideoAnalysisReport = {
+    interview_id: interview.id,
+    available: true,
+    finalized: true,
+    coverage: { total: 2, succeeded: 2, failed: 0, pending: 0, usable: 2 },
+    findings: [],
+    // Frames are taken on `waiting` turns, and stale samples from other
+    // interviews must still be ignored.
+    samples: [sample(interview.turns[0].id), sample(randomUUID())],
+  };
+  const result = buildDeliveryFeedback(interview, undefined, video);
+  assert.equal(result.coverage.transcript_turns, 0);
+  assert.equal(result.status, 'ready');
+  const advice = result.recommendations.find((r) => r.id === 'video:head_down');
+  assert.ok(advice);
+  assert.equal(advice.evidence.length, 1);
+  assert.equal(advice.evidence[0].type, 'video_sample');
+  assert.ok(deliveryFeedbackSchema.safeParse(result).success);
+});
 test('partial audio never generates normative speed or volume judgments, complete pauses generate a practice action', () => {
   const interview = fixture(),
     turn = interview.turns[0];

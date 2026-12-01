@@ -245,9 +245,13 @@ export function buildDeliveryFeedback(
       ],
       source_ids: ['video-princeton'],
     });
+  // Frames are captured while the current answer is still in `waiting` state, so
+  // video evidence must survive a missing/unsent transcript. Only require that
+  // the reference belongs to a real turn of this interview.
+  const turnIds = new Set(interview.turns.map((t) => t.id));
   const samples = video?.finalized
     ? video.samples.filter(
-        (s) => s.status === 'succeeded' && s.observation && turns.some((t) => t.id === s.turn_id),
+        (s) => s.status === 'succeeded' && s.observation && turnIds.has(s.turn_id),
       )
     : [];
   const videoRules = [
