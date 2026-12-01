@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import Link from 'next/link';
+import type { Interview } from '@interviewlab/core';
+import { useFrameSampling } from './use-frame-sampling';
 import {
   Camera,
   CameraOff,
@@ -23,6 +25,8 @@ import { InterviewerAvatar } from './interviewer-avatar';
 
 type Props = ComponentProps<typeof InterviewWorkspace> & {
   voice: ReturnType<typeof useInterviewVoice>;
+  analysisInterview?: Interview;
+  samplingSuspended?: boolean;
   initialCamera?: MediaStream | null;
   onCameraChange?: (camera: MediaStream | null) => void;
 };
@@ -105,6 +109,13 @@ function useLocalMedia(
 }
 export function VideoInterviewWorkspace(p: Props) {
   const media = useLocalMedia(p.initialCamera, p.onCameraChange);
+  const cameraVideo = useRef<HTMLVideoElement>(null);
+  const sampling = useFrameSampling(
+    p.analysisInterview,
+    media.camera,
+    cameraVideo,
+    Boolean(p.samplingSuspended || p.paused || p.ended || p.voice.playing || p.voice.connecting),
+  );
   const log = useRef<HTMLDivElement>(null);
   const last = p.turns.at(-1);
   useEffect(() => {
@@ -237,7 +248,11 @@ export function VideoInterviewWorkspace(p: Props) {
           </div>
           <div className="video-room-tile">
             {media.camera ? (
-              <MediaPreview stream={media.camera} className="video-room-camera" />
+              <MediaPreview
+                stream={media.camera}
+                className="video-room-camera"
+                videoRef={cameraVideo}
+              />
             ) : (
               <div className="video-room-camera-off">
                 <CameraOff size={30} />
@@ -245,7 +260,8 @@ export function VideoInterviewWorkspace(p: Props) {
               </div>
             )}
             <span className="video-room-tile-label">
-              我 · {media.camera ? '本机画面' : '摄像头关闭'}
+              我 ·{' '}
+              {media.camera ? (sampling.consent ? '画面分析已授权' : '本机画面') : '摄像头关闭'}
             </span>
           </div>
           <div className="video-room-tips">
@@ -255,7 +271,29 @@ export function VideoInterviewWorkspace(p: Props) {
             <p>
               开启麦克风后，音频发送至火山引擎识别；本站保存转写文字和声音统计，不保存原始录音。
             </p>
-            <p>摄像头与共享画面当前仅在本机预览，不上传、不录像，也未发送给视觉模型分析。</p>
+            <p>共享画面仅在本机预览，不上传、不录像。摄像头画面默认仅在本机预览。</p>
+            {p.analysisInterview && !p.ended && (
+              <div className="video-room-analysis-consent">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={sampling.consent}
+                    onChange={(e) => sampling.setConsent(e.target.checked)}
+                  />
+                  同意开启摄像头画面分析
+                </label>
+                <p>
+                  开启后，作答时每15秒最多上传一张压缩截图至图片分析服务，每题最多3张、整场30张。服务商接收图片；本站仅保存分析结果，不保存截图或录像。取消后停止后续采样。
+                </p>
+                {sampling.consent && (
+                  <p role="status">
+                    {!media.camera
+                      ? '开启摄像头后开始采样。'
+                      : sampling.status.message || '等待作答时采样。'}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
           {p.voice.active && (
             <div className="video-room-side-actions">

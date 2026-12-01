@@ -187,7 +187,7 @@ function SetupInteraction({ model }: { model: SetupConfiguration }) {
       <SetupMediaPrivacy model={model} />
       {model.config.interaction_mode === 'realtime_video' && (
         <p className="field-help">
-          开始时申请麦克风和摄像头权限，屏幕共享需手动开启。画面不上传、不录像。
+          开始时申请麦克风和摄像头权限，屏幕共享需手动开启。摄像头默认仅本机预览，在视频房间同意画面分析后才上传低频截图；不录像，共享画面不上传。
         </p>
       )}
       {model.config.interaction_mode === 'realtime_voice' && (

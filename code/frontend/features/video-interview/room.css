@@ -443,3 +443,8 @@
   font-size: 10px;
   color: var(--video-muted);
 }
+
+.video-room-analysis-consent { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--video-border); }
+.video-room-analysis-consent label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.video-room-analysis-consent input { margin-top: 5px; accent-color: #b45b35; flex-shrink: 0; }
+.video-room-analysis-consent p { font-size: 12px; line-height: 1.75; }

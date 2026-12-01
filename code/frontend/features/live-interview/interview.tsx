@@ -196,6 +196,8 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
     <>
       <Workspace
         voice={voice}
+        analysisInterview={videoRoom ? v : undefined}
+        samplingSuspended={finish || command.blocked}
         initialCamera={flow.camera}
         onCameraChange={flow.setCamera}
         jobTitle={v.job_title}

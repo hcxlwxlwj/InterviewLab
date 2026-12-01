@@ -198,6 +198,21 @@ test('video room renders a separate call layout without acquiring camera or repl
   assert.match(html, /视频中的完整旧题补充/);
   assert.match(html, /复制补充/);
   assert.doesNotMatch(html, /voice-orb|srcObject=|<video/);
+  const samplingHtml = renderToStaticMarkup(
+    React.createElement(VideoInterviewWorkspace, {
+      ...workspace,
+      voice,
+      analysisInterview: {
+        id: 'sample',
+        status: 'in_progress',
+        configuration: { interaction_mode: 'realtime_video' },
+        turns: [],
+      } as any,
+    }),
+  );
+  assert.match(samplingHtml, /同意开启摄像头画面分析/);
+  assert.match(samplingHtml, /本站仅保存分析结果/);
+  assert.doesNotMatch(samplingHtml, /checked=""/);
 
   // The video room shares the same notice slot and duration budget as the text/voice rooms.
   const timeDecision = renderToStaticMarkup(
@@ -250,12 +265,20 @@ test('ready voice room directs users to the start button and has no separate ena
 });
 
 test('voice mode retains clarification and skip actions for the current question', () => {
-  const html = renderToStaticMarkup(React.createElement(InterviewWorkspace, {
-    ...workspace,
-    voiceView: true,
-    current: { id: 'current', label: '第1题', text: '说明你的验证方法', status: 'waiting', answer: null },
-    onClarify: noop,
-  }));
+  const html = renderToStaticMarkup(
+    React.createElement(InterviewWorkspace, {
+      ...workspace,
+      voiceView: true,
+      current: {
+        id: 'current',
+        label: '第1题',
+        text: '说明你的验证方法',
+        status: 'waiting',
+        answer: null,
+      },
+      onClarify: noop,
+    }),
+  );
   assert.match(html, /澄清题意/);
   assert.match(html, /跳过本题/);
   assert.doesNotMatch(html, /再看一遍题目/);
