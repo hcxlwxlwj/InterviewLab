@@ -15,7 +15,6 @@ import { ReportOverview } from './report-overview';
 import { ReviewConversationTurn } from './review-conversation';
 import {
   PracticeReportPage,
-  PracticeReportTurn,
   PracticeResult,
   type StartReportPractice,
 } from './report-practice';
@@ -253,20 +252,6 @@ function ReportResults({ id, practice, interview, report, resource, actions }: R
         <ErrorNotice message={resource.error} retry={refresh} />
         {notice}
       </ReportOverview>
-      <section className="panel report-detail" aria-label="本场问答">
-        <h2>本场问答</h2>
-        {interview.turns.map((turn) => (
-          <PracticeReportTurn
-            key={turn.id}
-            id={id}
-            turn={turn}
-            report={report}
-            busy={command.blocked}
-            startPractice={startPractice}
-            retryMissing={() => requestReport('missing')}
-          />
-        ))}
-      </section>
     </>
   );
 }
