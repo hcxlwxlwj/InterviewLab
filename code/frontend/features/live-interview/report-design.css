@@ -1710,3 +1710,45 @@
 @media (prefers-reduced-motion: reduce) {
   .report-module-pending::before { animation: none; }
 }
+
+.report-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.report-back-link:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.report-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 0 24px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.report-navigation a {
+  padding: 10px 2px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+}
+.report-navigation a[aria-current='page'] {
+  border-bottom-color: #f97316;
+  color: var(--foreground);
+  font-weight: 600;
+}
+.report-navigation a:focus-visible,
+.report-back-link:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 3px;
+}
+.report-heading-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}

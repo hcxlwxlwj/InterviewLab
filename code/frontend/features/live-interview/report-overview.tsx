@@ -1,7 +1,5 @@
 'use client';
 import { useState, type ReactNode } from 'react';
-import Link from 'next/link';
-import { FileText } from 'lucide-react';
 import {
   FEEDBACK_DIMENSIONS,
   feedbackScore,
@@ -15,6 +13,7 @@ import { Generating, isReportPending } from './report-progress';
 import { printReport } from './report-export';
 import { ReportInsights } from './report-insights';
 import { SpeechExpression } from './speech-expression';
+import { ReportBackLink, ReportNavigation } from './report-navigation';
 
 function ReportHeading({ interview, report }: { interview: Interview; report: InterviewReport }) {
   const id = interview.id;
@@ -22,39 +21,13 @@ function ReportHeading({ interview, report }: { interview: Interview; report: In
   const [exportError, setExportError] = useState('');
   return (
     <>
+      <ReportBackLink />
       <div className="page-heading report-page-heading">
         <div>
           <h1>面试分析报告</h1>
           <p>{interview.job_title}</p>
         </div>
-        <div className="page-actions">
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/reports/${id}/practice`}>逐题复盘</Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/me/interviews">
-              <FileText size={14} />
-              查看记录
-            </Link>
-          </Button>
-          <Button
-            variant="default"
-            size="sm"
-            disabled={exporting}
-            onClick={async () => {
-              setExporting(true);
-              setExportError('');
-              try {
-                await printReport(interview, report);
-              } catch {
-                setExportError('无法打开打印预览，请重试并检查浏览器打印设置。');
-              } finally {
-                setExporting(false);
-              }
-            }}
-          >
-            {exporting ? '正在准备…' : '导出报告'}
-          </Button>
+        <div className="report-heading-tools">
           {(report.analysis_progress?.pending ?? 0) > 0 ? (
             <Generating>正在汇总评分</Generating>
           ) : (
@@ -63,8 +36,29 @@ function ReportHeading({ interview, report }: { interview: Interview; report: In
               coverage={feedbackScore(reportFeedback(report)).coverage}
             />
           )}
+          <div className="page-actions">
+            <Button
+              variant="default"
+              size="sm"
+              disabled={exporting}
+              onClick={async () => {
+                setExporting(true);
+                setExportError('');
+                try {
+                  await printReport(interview, report);
+                } catch {
+                  setExportError('无法打开打印预览，请重试并检查浏览器打印设置。');
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              {exporting ? '正在准备…' : '导出报告'}
+            </Button>
+          </div>
         </div>
       </div>
+      <ReportNavigation id={id} current="overview" />
       {exportError && <p role="alert">{exportError}</p>}
     </>
   );
@@ -137,7 +131,6 @@ export function ReportOverview({
   onSelect: (turnId: string) => void;
   children: ReactNode;
 }) {
-  const id = interview.id;
   const reportPending = isReportPending(report);
   const scoringPending = (report.analysis_progress?.pending ?? 0) > 0;
   const assessments = scoringPending ? [] : (reportFeedback(report)?.assessments ?? []);
@@ -213,13 +206,6 @@ export function ReportOverview({
           )}
         </div>
       </div>
-      <Link
-        id="interview-details-trigger"
-        className="report-details-action"
-        href={`/reports/${id}/practice`}
-      >
-        <FileText size={18} /> 逐题复盘与重练
-      </Link>
     </>
   );
 }
