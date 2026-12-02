@@ -152,12 +152,12 @@ test(
         return response;
       });
       const first = await request<PageResult<JobTemplate>>(
-        '/job-templates?limit=1&category=software',
+        '/job-templates?limit=1&category=backend-systems',
       );
       assert.equal(first.items.length, 1);
       assert.ok(first.next_cursor);
       const second = await request<PageResult<JobTemplate>>(
-        `/job-templates?limit=1&category=software&cursor=${encodeURIComponent(first.next_cursor)}`,
+        `/job-templates?limit=1&category=backend-systems&cursor=${encodeURIComponent(first.next_cursor)}`,
       );
       assert.notEqual(first.items[0].id, second.items[0].id);
       await assert.rejects(
