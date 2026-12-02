@@ -52,7 +52,10 @@ export function createJobsService(repository: CatalogRepository) {
     detail(id: string) {
       const job = repository.get(id);
       if (!job) throw new ServiceError('not_found', 404, 'Published job not found');
-      return { ...job, sources: repository.sources(job.source_refs) };
+      const refs = [
+        ...new Set([...job.source_refs, ...job.questions.flatMap((q) => q.source_refs)]),
+      ];
+      return { ...job, sources: repository.sources(refs) };
     },
   };
 }

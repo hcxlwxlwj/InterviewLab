@@ -73,7 +73,7 @@ for (let n = 0; n < 30; n++)
     const profile = seed.profiles.find((x) => x.type === type)!;
     const goal = profile.goals[0];
     const state = newInterviewState('test', {
-      job: 'frontend',
+      job: 'web-frontend',
       career_stage: 'internship',
       interview_type: type,
       difficulty: '基础',

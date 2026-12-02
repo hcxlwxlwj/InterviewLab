@@ -32,7 +32,7 @@ const config = loadConfig({
 const db = createDatabase(config);
 const identity = { owner_id: 'workflow-synthetic-owner', roles: [] };
 const configuration: InterviewConfig = {
-  job: 'backend',
+  job: 'backend-general',
   career_stage: 'internship',
   interview_type: 'business_scenario',
   difficulty: '基础',

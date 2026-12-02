@@ -1,105 +1,121 @@
 import {
   CONTENT_SOURCES,
+  JOB_CATEGORIES,
   JOB_CLASSES,
   JOBS,
   LATEST_ROLE_SUPPLEMENTS,
   PUBLIC_INTERVIEW_SUPPLEMENTS,
   ROLE_TAXONOMY,
+  frontendReportReference,
   getJob,
   localKnowledgeRetriever,
+  professionalFoundations,
   searchJobs,
+  teacherAgentQuestions,
 } from '@interviewlab/backend/content';
 import {
   createJobCatalog,
   knowledgeEntries,
   questionInterviewTypes,
+  type JobTemplate,
   type KnowledgeQuestion,
 } from '@interviewlab/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  buildCatalog,
-  catalogManifest,
-  catalogSources,
-} from '../../code/backend/src/modules/knowledge/catalog';
+import { buildCatalog, catalogManifest } from '../../code/backend/src/modules/knowledge/catalog';
 import { structuredInterviewKnowledge } from '../../code/backend/src/modules/interviews/agent/knowledge/index';
 
-test('teacher questions and runtime question documents have exact catalog counts', () => {
-  const documents = buildCatalog();
-  const teacher = documents.filter((doc) => doc.id.startsWith('teacher-issue-'));
-  assert.equal(teacher.length, 98);
-  assert.equal(new Set(teacher.map((doc) => doc.id)).size, teacher.length);
-  assert.equal(documents.filter((doc) => doc.kind === 'question').length, 10294);
-  assert.equal(catalogManifest(documents).questions, 10294);
-  const roles = new Map([
-    ['teacher-issue-12', 'agent-platform'],
-    ['teacher-issue-13', 'llm-app'],
-    ['teacher-issue-14', 'ai-agent-product'],
-    ['teacher-issue-15', 'llm-training'],
-  ]);
-  for (const doc of teacher) {
-    const [source] = doc.source_refs;
-    assert.equal(doc.kind, 'question');
-    assert.ok(catalogSources.some((entry) => entry.id === source && entry.kind === 'course_feedback'));
-    assert.equal(doc.bindings.length, 1);
-    assert.equal(doc.bindings[0].job, roles.get(source));
-    assert.deepEqual(doc.bindings[0].stages, ['campus']);
-    assert.ok(doc.bindings[0].types.includes('mixed'));
-  }
-});
+const CATALOG_DOCUMENTS = 92 + 736 + 1;
+const SOURCE_RECORDS = 924;
+/** 检索不到对应公开来源、按采集标准留空的题目。 */
+const QUESTIONS_WITHOUT_SOURCE = new Set([
+  'ai-safety-evaluation-q7',
+  'devops-platform-engineering-q4',
+  'iot-development-q2',
+  'node-fullstack-q5',
+  'xr-spatial-computing-q6',
+]);
 
-test('the published catalog preserves original records and adds active latest-role content', () => {
-  const originalJobs = JOBS.filter((job) => !job.id.startsWith('latest-role-'));
-  const latestJobs = JOBS.filter((job) => job.id.startsWith('latest-role-'));
-  const originalQuestions = originalJobs.flatMap((job) => job.questions);
-  const latestQuestions = latestJobs.flatMap((job) => job.questions);
-  const activeMain = JOBS.flatMap((job) => job.questions).filter(
-    (question) => question.status !== 'merged',
-  );
-  const merged = JOBS.flatMap((job) => job.questions).filter(
-    (question) => question.status === 'merged',
-  );
-  const sources = new Set(CONTENT_SOURCES.map((source) => source.id));
-
-  assert.equal(JOBS.length, 1269);
-  assert.equal(originalJobs.length, 1000);
-  assert.equal(latestJobs.length, 269);
-  assert.equal(originalQuestions.length, 8000);
-  assert.equal(
-    originalQuestions.filter((question) => question.status !== 'merged').length,
-    7996,
-  );
-  assert.equal(latestQuestions.length, 2152);
-  assert.equal(latestQuestions.filter((question) => question.status === 'active').length, 2152);
-  assert.equal(activeMain.length, 10148);
-  assert.equal(merged.length, 4);
-  assert.equal(CONTENT_SOURCES.length, 1962);
-  assert.equal(CONTENT_SOURCES.filter((source) => source.kind === 'public_interview').length, 54);
-  assert.equal(
-    CONTENT_SOURCES.filter((source) => source.id.startsWith('latest-role-source-')).length,
-    269,
-  );
+test('the published v3 catalog holds 92 templates with 8 questions each', () => {
+  const questions = JOBS.flatMap((job) => job.questions);
+  assert.equal(JOB_CATEGORIES.length, 8);
+  assert.equal(JOBS.length, 92);
+  assert.equal(JOB_CLASSES.length, 8);
+  assert.equal(ROLE_TAXONOMY.classes.length, 8);
+  assert.equal(ROLE_TAXONOMY.taxonomy_version, 'role-taxonomy-v3');
+  assert.equal(JOB_CLASSES.reduce((count, jobClass) => count + jobClass.published_count, 0), 92);
+  assert.equal(CONTENT_SOURCES.length, SOURCE_RECORDS);
+  assert.equal(new Set(CONTENT_SOURCES.map((source) => source.id)).size, SOURCE_RECORDS);
+  assert.equal(new Set(CONTENT_SOURCES.map((source) => source.url)).size, SOURCE_RECORDS);
+  assert.equal(questions.length, 736);
+  assert.equal(new Set(questions.map((question) => question.id)).size, 736);
+  assert.equal(new Set(questions.map((question) => question.text)).size, 736);
 
   for (const job of JOBS) {
     assert.equal(job.status, 'published');
-    assert.ok(job.primary_class_id && job.role_family_id && job.scenario_tags);
-    assert.ok(job.stages.length && job.version > 0);
-    assert.ok(job.source_refs.every((id) => sources.has(id)));
+    assert.equal(job.version, 1);
+    assert.equal(job.category_id, job.primary_class_id);
+    assert.equal(job.role_family_id, job.id);
+    assert.ok(job.scenario_tags?.length);
+    assert.equal(job.questions.length, 8);
+    assert.ok(job.source_refs.length >= 2, `${job.id} JD 来源不足`);
     assert.ok(
       job.questions.every(
         (question) =>
           question.origin === 'platform_authored' &&
-          question.source_refs.every((id) => sources.has(id)) &&
+          question.status === 'active' &&
           question.question_type &&
           question.competencies?.length &&
           question.interview_types?.length &&
-          question.original_text !== undefined &&
-          question.review_action,
+          question.source_refs.length > 0 || QUESTIONS_WITHOUT_SOURCE.has(question.id),
       ),
     );
   }
-  assert.equal(getJob('java-backend')?.id, 'backend');
-  assert.equal(getJob('unknown'), undefined);
+});
+
+test('retired v2 knowledge layers stay out of the runtime', () => {
+  assert.equal(PUBLIC_INTERVIEW_SUPPLEMENTS.runtime_enabled, false);
+  assert.equal(PUBLIC_INTERVIEW_SUPPLEMENTS.questions.length, 0);
+  assert.equal(LATEST_ROLE_SUPPLEMENTS.runtime_enabled, false);
+  assert.equal(LATEST_ROLE_SUPPLEMENTS.roles.length, 0);
+  assert.equal(teacherAgentQuestions.length, 0);
+  assert.equal(professionalFoundations.length, 0);
+  assert.equal(frontendReportReference.cards.length, 0);
+  const documents = buildCatalog();
+  const kinds = new Map<string, number>();
+  for (const document of documents) kinds.set(document.kind, (kinds.get(document.kind) ?? 0) + 1);
+  assert.equal(kinds.get('job_profile'), 92);
+  assert.equal(kinds.get('question'), 736);
+  assert.equal(kinds.get('interview_method'), 1);
+  assert.equal(documents.length, CATALOG_DOCUMENTS);
+  assert.equal(kinds.has('professional'), false);
+  assert.equal(kinds.has('evaluation_reference'), false);
+  const sourceIds = new Set(CONTENT_SOURCES.map((source) => source.id));
+  assert.ok(
+    documents.every((document) => document.source_refs.every((ref) => sourceIds.has(ref))),
+    '知识文档存在无法解析的来源引用',
+  );
+  assert.equal(
+    JOBS.flatMap((job) => job.questions).filter((question) => question.source_refs.length).length,
+    736 - QUESTIONS_WITHOUT_SOURCE.size,
+  );
+  assert.ok(documents.every((document) => document.bindings.length > 0));
+});
+
+test('catalog manifest lineages every published template and its question ids', () => {
+  const documents = buildCatalog();
+  const manifest = catalogManifest(documents);
+  assert.equal(manifest.jobs, 92);
+  assert.equal(manifest.questions, 736);
+  assert.equal(manifest.documents, CATALOG_DOCUMENTS);
+  assert.equal(manifest.lineage.length, 92);
+  assert.equal(manifest.sources.length, SOURCE_RECORDS);
+  assert.equal(manifest.coverage.length, 8);
+  for (const entry of manifest.coverage) {
+    assert.ok(JOB_CATEGORIES.some((category) => category.id === entry.family));
+    assert.ok(entry.jobs > 0);
+    assert.equal(new Set(entry.templates).size, entry.jobs);
+  }
 });
 
 test('primary-class filtering composes with category and stage filtering', () => {
@@ -122,178 +138,59 @@ test('primary-class filtering composes with category and stage filtering', () =>
     ),
   );
   assert.equal(searchJobs({ primary_class: 'unknown-class' }).length, 0);
-  assert.equal(JOB_CLASSES.length, 16);
-  assert.equal(ROLE_TAXONOMY.classes.length, 16);
-  assert.equal(JOB_CLASSES.reduce((count, jobClass) => count + jobClass.published_count, 0), 1269);
 });
 
-test('merged questions are excluded from retrieval, outlines and catalog documents', async () => {
-  const documents = buildCatalog();
-  const documentIds = new Set(documents.map((document) => document.id));
-  const merged = JOBS.flatMap((job) =>
-    job.questions.filter((question) => question.status === 'merged'),
-  );
-  assert.equal(merged.length, 4);
-  for (const question of merged) {
-    const job = JOBS.find((candidate) =>
-      candidate.questions.some((item) => item.id === question.id),
-    )!;
-    const canonical = job.questions.find((item) => item.id === question.merged_into);
-    assert.ok(canonical && canonical.status === 'active');
-    assert.ok(!documentIds.has(question.id));
-    assert.ok(documentIds.has(canonical.id));
-    assert.ok(!knowledgeEntries(job).some((entry) => entry.id === `${question.id}-outline-v${job.version}`));
-    const retrieved = await localKnowledgeRetriever.retrieve({ job_id: job.id });
-    assert.ok(!retrieved.items.some((item) => item.id === question.id));
-    assert.ok(retrieved.items.some((item) => item.id === canonical.id));
+test('v3 resolves templates by id and slug, and rejects legacy ids', () => {
+  for (const legacy of ['frontend', 'backend', 'java-backend', 'machine-learning', 'ai-product', 'llm-app']) {
+    assert.equal(getJob(legacy), undefined, `${legacy} 应已从 v3 目录移除`);
   }
-  assert.equal(
-    documents.filter(
-      (document) => document.kind === 'question' && document.evidence_level === 'platform_authored',
-    ).length,
-    10148,
-  );
+  assert.equal(getJob('unknown'), undefined);
+  const job = getJob('web-frontend')!;
+  assert.equal(getJob(job.slug)?.id, job.id);
 });
 
-test('runtime-enabled public interview supplements remain a separate filtered retrieval layer', async () => {
-  const supplements = PUBLIC_INTERVIEW_SUPPLEMENTS;
-  assert.equal(supplements.runtime_enabled, true);
-  assert.equal(supplements.human_approved, false);
-  assert.equal(supplements.release_eligible, false);
-  assert.equal(supplements.questions.length, 48);
-  assert.equal(supplements.representative_jobs.length, 20);
-  assert.equal(new Set(supplements.questions.map((question) => question.primary_class_id)).size, 16);
-  assert.deepEqual(
-    supplements.questions.reduce((counts, question) => {
-      counts[question.question_type] = (counts[question.question_type] ?? 0) + 1;
-      return counts;
-    }, {} as Record<string, number>),
-    { project: 19, behavioral: 14, hr: 15 },
-  );
-  const sourceIds = new Set(CONTENT_SOURCES.map((source) => source.id));
-  const supplementalIds = new Set(supplements.questions.map((question) => question.id));
-  for (const question of supplements.questions) {
-    const job = getJob(question.job_id);
-    assert.ok(job);
-    assert.equal(job.questions.length, 8);
-    assert.ok(question.eligible_job_ids.includes(question.job_id));
-    assert.ok(job.questions.every((published) => !supplementalIds.has(published.id)));
-    assert.equal(question.runtime_enabled, true);
-    assert.equal(question.human_approved, false);
-    assert.equal(question.release_eligible, false);
-    assert.ok(question.source_refs.length && question.source_refs.every((id) => sourceIds.has(id)));
-    assert.ok(question.interview_types.length && question.competencies.length);
-  }
-
-  const question = supplements.questions.find((item) => item.job_id === 'frontend')!;
-  const retrieved = await localKnowledgeRetriever.retrieve({
-    job_id: question.job_id,
-    stage: question.stages[0],
-    topic: question.topic,
-    difficulty: question.difficulty,
-    interview_type: question.interview_types[0],
-  });
-  assert.equal(retrieved.items.length, 0);
-  assert.ok(retrieved.items.every((item) => !supplementalIds.has(item.id)));
-  const mainOnly = await localKnowledgeRetriever.retrieve({ job_id: question.job_id });
-  assert.equal(mainOnly.items.length, 8);
-  assert.ok(mainOnly.items.every((item) => !supplementalIds.has(item.id)));
-  assert.ok(retrieved.supplemental_questions.some((item) => item.id === question.id));
-  assert.ok(
-    retrieved.supplemental_questions.every((item) => item.eligible_job_ids.includes(question.job_id)),
-  );
-  const eligibleJob = question.eligible_job_ids.find((id) => id !== question.job_id)!;
-  assert.ok(
-    (await localKnowledgeRetriever.retrieve({ job_id: eligibleJob })).supplemental_questions.some(
-      (item) => item.id === question.id,
-    ),
-  );
-  const ineligibleJob = question.job_id === 'backend' ? 'frontend' : 'backend';
-  assert.equal(
-    (await localKnowledgeRetriever.retrieve({ job_id: ineligibleJob })).supplemental_questions.some(
-      (item) => item.id === question.id,
-    ),
-    false,
-  );
-  assert.equal(
-    (
-      await localKnowledgeRetriever.retrieve({
-        job_id: question.job_id,
-        topic: '不存在的补充主题',
-      })
-    ).supplemental_questions.length,
-    0,
-  );
-
-  const disabled = createJobCatalog(JOBS, CONTENT_SOURCES, [{ ...question, runtime_enabled: false }]);
-  assert.equal(
-    (await disabled.localKnowledgeRetriever.retrieve({ job_id: question.job_id }))
-      .supplemental_questions.length,
-    0,
-  );
+test('merged questions stay out of outlines, documents and retrieval', async () => {
+  const source = getJob('web-frontend')!;
+  const merged = { ...source.questions[2], status: 'merged' as const, merged_into: source.questions[0].id };
+  const job = { ...source, questions: [source.questions[0], source.questions[1], merged] } as JobTemplate;
+  const catalog = createJobCatalog([job], [], []);
+  assert.ok(!knowledgeEntries(job).some((entry) => entry.id === `${merged.id}-outline-v${job.version}`));
+  const retrieved = await catalog.localKnowledgeRetriever.retrieve({ job_id: job.id });
+  assert.ok(!retrieved.items.some((item) => item.id === merged.id));
+  assert.ok(retrieved.items.some((item) => item.id === source.questions[0].id));
 });
 
-test('supplemental catalog records have one document and one binding per eligible job', () => {
-  const documents = buildCatalog();
-  const supplementalIds = new Set(PUBLIC_INTERVIEW_SUPPLEMENTS.questions.map((question) => question.id));
-  const supplemental = documents.filter((document) => supplementalIds.has(document.id));
-  assert.equal(supplemental.length, 48);
-  assert.equal(
-    supplemental.reduce((count, document) => count + document.bindings.length, 0),
-    PUBLIC_INTERVIEW_SUPPLEMENTS.questions.reduce(
-      (count, question) => count + question.eligible_job_ids.length,
-      0,
-    ),
-  );
-  for (const document of supplemental) {
-    const question = PUBLIC_INTERVIEW_SUPPLEMENTS.questions.find((item) => item.id === document.id)!;
-    assert.equal(document.kind, 'question');
-    assert.equal(document.evidence_level, 'source_summary');
-    assert.ok(document.text.includes(question.limitations));
-    assert.deepEqual(document.source_refs, question.source_refs);
-    assert.deepEqual(
-      document.bindings.map((binding) => binding.job),
-      question.eligible_job_ids,
-    );
-    assert.ok(
-      document.bindings.every(
-        (binding) =>
-          binding.job &&
-          binding.stages.every((stage) =>
-            question.stages.includes(stage as (typeof question.stages)[number]),
-          ) &&
-          binding.types.every((type) => question.interview_types.includes(type)) &&
-          binding.goals.every((goal) => question.competencies.includes(goal)),
-      ),
-    );
-  }
-});
-
-test('structured interview knowledge combines active main and applicable supplemental questions', async () => {
-  const question = PUBLIC_INTERVIEW_SUPPLEMENTS.questions.find(
-    (item) => item.job_id === 'frontend' && item.difficulty === '基础',
-  )!;
+test('structured interview knowledge orders the template questions by difficulty', async () => {
   const knowledge = await structuredInterviewKnowledge.read({
-    job: question.job_id,
-    career_stage: question.stages[0],
+    job: 'web-frontend',
+    career_stage: 'internship',
     interview_type: 'mixed',
     difficulty: '基础',
     duration_minutes: 10,
     interviewer_style: '标准',
     interaction_mode: 'text_fallback',
   });
-  assert.ok(knowledge.questions.some((item) => item.id.startsWith('frontend-q')));
-  assert.ok(knowledge.questions.some((item) => item.id === question.id));
-  assert.ok(
-    knowledge.questions.some((item) => item.id === 'public-interview-fe-c001' && item.difficulty === '进阶'),
+  assert.equal(knowledge.content_version, 'web-frontend:1');
+  assert.equal(knowledge.questions.length, 8);
+  assert.ok(knowledge.questions.every((item) => item.id.startsWith('web-frontend-q')));
+  assert.deepEqual(
+    knowledge.questions.map((item) => item.difficulty),
+    ['基础', '基础', '基础', '进阶', '进阶', '进阶', '进阶', '挑战'],
   );
-  assert.ok(knowledge.sources.some((source) => question.source_refs.includes(source.id)));
-  assert.ok(
-    knowledge.questions.slice(0, 8).some((item) => item.id.startsWith('public-interview-')),
+  assert.deepEqual(
+    knowledge.sources.map((source) => source.id),
+    getJob('web-frontend')!.source_refs,
   );
+  assert.equal(knowledge.missing_reason, null);
+});
 
+test('structured interview knowledge keeps the interview-type filter', async () => {
+  const job = getJob('web-frontend')!;
+  const expected = job.questions.filter((question) =>
+    questionInterviewTypes(question).includes('technical_qa'),
+  );
   const technical = await structuredInterviewKnowledge.read({
-    job: 'ai-product',
+    job: job.id,
     career_stage: 'internship',
     interview_type: 'technical_qa',
     difficulty: '基础',
@@ -301,107 +198,54 @@ test('structured interview knowledge combines active main and applicable supplem
     interviewer_style: '标准',
     interaction_mode: 'text_fallback',
   });
-  assert.equal(technical.questions.length, 0);
-  const frontendTechnical = await structuredInterviewKnowledge.read({
-    job: 'frontend',
-    career_stage: 'internship',
-    interview_type: 'technical_qa',
-    difficulty: '基础',
-    duration_minutes: 10,
-    interviewer_style: '标准',
-    interaction_mode: 'text_fallback',
-  });
-  assert.ok(frontendTechnical.questions.length);
+  assert.deepEqual(
+    technical.questions.map((item) => item.id),
+    expected.map((item) => item.id),
+  );
   assert.ok(
-    frontendTechnical.questions.every((item) =>
+    technical.questions.every((item) =>
       questionInterviewTypes(item as KnowledgeQuestion).includes('technical_qa'),
     ),
   );
-
-  const advancedOnlyJob = getJob('matchmaking-ai')!;
-  const expectedQuestions = advancedOnlyJob.questions.filter(
-    (item) =>
-      item.status !== 'merged' &&
-      item.stages.includes(advancedOnlyJob.stages[0]) &&
-      questionInterviewTypes(item).includes('technical_qa'),
-  );
-  assert.ok(expectedQuestions.length > 0);
-  assert.ok(expectedQuestions.every((item) => item.difficulty !== '基础'));
-  const fallback = await structuredInterviewKnowledge.read({
-    job: advancedOnlyJob.id,
-    career_stage: advancedOnlyJob.stages[0],
-    interview_type: 'technical_qa',
-    difficulty: '基础',
-    duration_minutes: 10,
-    interviewer_style: '标准',
-    interaction_mode: 'text_fallback',
-  });
-  assert.equal(fallback.questions.length, expectedQuestions.length);
-  assert.ok(fallback.questions.every((item) => item.difficulty !== '基础'));
 });
 
-test('latest-role source candidates remain review-only while published templates use the runtime catalog', async () => {
-  const supplements = LATEST_ROLE_SUPPLEMENTS;
-  assert.equal(supplements.runtime_enabled, false);
-  assert.equal(supplements.human_approved, false);
-  assert.equal(supplements.release_eligible, false);
-  assert.equal(supplements.roles.length, 269);
-  assert.equal(supplements.sources.length, 269);
-  assert.equal(new Set(supplements.roles.map((role) => role.primary_class_id)).size, 16);
-  assert.equal(JOBS.filter((job) => job.id.startsWith('latest-role-')).length, 269);
-  const sourceIds = new Set(supplements.sources.map((source) => source.source_id));
-  assert.equal(sourceIds.size, 269);
-  assert.ok(supplements.roles.every((role) => sourceIds.has(role.source_id)));
-  assert.ok(supplements.roles.every((role) => role.evidence_grade === 'A'));
-  assert.ok(supplements.sources.every((source) => source.evidence_grade === 'A'));
-  for (const role of supplements.roles) {
-    assert.equal(role.review_status, 'in_review');
-    assert.equal(role.human_approved, false);
-    assert.equal(role.release_eligible, false);
-    assert.equal(role.runtime_enabled, false);
-    assert.equal(getJob(role.role_id)?.id, role.role_id);
-    assert.equal(getJob(role.candidate_id), undefined);
-    assert.equal(searchJobs({ search: role.candidate_id }).length, 0);
-  }
-  const published = await localKnowledgeRetriever.retrieve({
-    job_id: supplements.roles[0].role_id,
+test('structured retrieval filters role, stage, topic and difficulty without mixing roles', async () => {
+  const job = getJob('data-analysis')!;
+  const all = await localKnowledgeRetriever.retrieve({ job_id: job.id });
+  assert.equal(all.items.length, 8);
+  assert.equal(all.template_id, job.id);
+  assert.equal(all.supplemental_questions.length, 0);
+  const byTopic = await localKnowledgeRetriever.retrieve({ job_id: job.id, topic: job.topics[0] });
+  assert.equal(byTopic.items.length, 1);
+  assert.equal(byTopic.items[0].topic, job.topics[0]);
+  const byDifficulty = await localKnowledgeRetriever.retrieve({
+    job_id: job.id,
+    difficulty: '挑战',
   });
-  assert.equal(published.items.length, 8);
-});
-
-test('structured retrieval filters role, stage, topic and supported difficulty without mixing roles', async () => {
-  const result = await localKnowledgeRetriever.retrieve({
-    job_id: 'ai-product',
-    stage: 'campus',
-    topic: '评测',
-  });
-  assert.equal(result.items.length, 1);
-  assert.equal(result.template_id, 'ai-product');
-  assert.equal(
-    (await localKnowledgeRetriever.retrieve({ job_id: 'ai-product', difficulty: '挑战' })).items
-      .length,
-    0,
-  );
-  assert.equal(
-    (
-      await localKnowledgeRetriever.retrieve({
-        job_id: 'ai-product',
-        interview_type: 'technical_qa',
-      })
-    ).items.length,
-    0,
-  );
+  assert.equal(byDifficulty.items.length, 1);
+  assert.equal(byDifficulty.items[0].question_type, 'project');
   await assert.rejects(() => localKnowledgeRetriever.retrieve({ job_id: 'retired-or-unknown' }));
-  assert.ok(searchJobs({ search: 'RAG' }).some((job) => job.id === 'llm-app'));
+  assert.ok(searchJobs({ search: job.title }).some((item) => item.id === job.id));
 });
 
 test('retirement excludes a role from new catalog lookup and structured retrieval', async () => {
-  const job = getJob('ai-product')!;
+  const job = getJob('data-analysis')!;
   try {
     job.status = 'retired';
     assert.equal(getJob(job.id), undefined);
     assert.equal(searchJobs({ search: job.title }).length, 0);
     await assert.rejects(() => localKnowledgeRetriever.retrieve({ job_id: job.id }));
+    await assert.rejects(() =>
+      structuredInterviewKnowledge.read({
+        job: job.id,
+        career_stage: 'internship',
+        interview_type: 'mixed',
+        difficulty: '基础',
+        duration_minutes: 10,
+        interviewer_style: '标准',
+        interaction_mode: 'text_fallback',
+      }),
+    );
   } finally {
     job.status = 'published';
   }

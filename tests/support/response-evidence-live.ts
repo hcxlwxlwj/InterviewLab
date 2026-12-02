@@ -35,7 +35,7 @@ async function main() {
   const records: object[] = [];
   const setup = async (type: InterviewConfig['interview_type'] = 'technical_qa') => {
     const state = newInterviewState('synthetic-response-qa', {
-      job: 'frontend',
+      job: 'web-frontend',
       career_stage: 'internship',
       interview_type: type,
       difficulty: '基础',

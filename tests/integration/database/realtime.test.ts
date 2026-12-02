@@ -31,7 +31,7 @@ const owner = { owner_id: 'realtime-owner', roles: [] };
 let database: Database;
 let knowledge: InterviewKnowledge;
 const configuration: InterviewConfig = {
-  job: 'frontend',
+  job: 'web-frontend',
   career_stage: 'internship',
   interview_type: 'technical_qa',
   difficulty: '基础',

@@ -7,7 +7,7 @@ import type {
   InterviewRetrieval,
   KnowledgeChunk,
 } from '@interviewlab/core';
-import { getJob, teacherAgentQuestions } from '../../content/index';
+import { getJob } from '../../content/index';
 import type { BackendConfig } from '../../foundation/config';
 import { ServiceError } from '../../foundation/errors';
 import { structuredInterviewKnowledge } from '../interviews/agent/knowledge/index';
@@ -69,18 +69,11 @@ export function createAllRoleKnowledge(config: BackendConfig): InterviewKnowledg
         competencies: COMPETENCIES,
         profile: catalogProfile(c.interview_type),
       },
-      sources: (id && active?.sources ? active.sources : catalogSources).filter(
-        (s) =>
-          base.sources.some((b) => b.id === s.id) ||
-          s.id.startsWith(`foundation-${getJob(c.job)?.category_id}-`) ||
-          (id &&
-            c.career_stage === 'campus' &&
-            teacherAgentQuestions.some(
-              (set) => set.source.id === s.id && set.job === getJob(c.job)?.id,
-            )),
+      sources: (id && active?.sources ? active.sources : catalogSources).filter((s) =>
+        base.sources.some((b) => b.id === s.id),
       ),
       missing_reason: id
-        ? '岗位与原创问题已索引；专业摘要覆盖有限，非专家校准标准。'
+        ? '岗位模板与原创问题已索引；内容为平台原创整理，非专家校准标准。'
         : '当前岗位版本的全岗位向量索引不可用，使用冻结的岗位与原创问题。',
     };
   }

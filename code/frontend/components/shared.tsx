@@ -103,28 +103,18 @@ export function Breadcrumb({ items }: { items: string[] }) {
     </div>
   );
 }
-export function JobIcon({ job, size = 24 }: { job: string; size?: number }) {
-  const Icon =
-    job === 'frontend'
-      ? Code2
-      : ['backend', 'python', 'golang', 'database', 'data-warehouse', 'data-engineering'].includes(
-            job,
-          )
-        ? Database
-        : [
-              'algorithm',
-              'llm-app',
-              'llm-training',
-              'nlp',
-              'cv',
-              'speech',
-              'recommendation',
-              'ai-infra',
-              'ai-product',
-              'data-analysis',
-            ].includes(job)
-          ? BarChart3
-          : FlaskConical;
+const CATEGORY_ICONS: Record<string, typeof Code2> = {
+  'frontend-client': Code2,
+  'tech-delivery': Code2,
+  'backend-systems': Database,
+  'business-algorithm-data': Database,
+  'infra-security': Database,
+  'ai-models': BarChart3,
+  'quality-testing': FlaskConical,
+  'embedded-hardware-robotics': FlaskConical,
+};
+export function JobIcon({ category, size = 24 }: { category: string; size?: number }) {
+  const Icon = CATEGORY_ICONS[category] ?? FlaskConical;
   return <Icon size={size} />;
 }
 export function EmptyState({

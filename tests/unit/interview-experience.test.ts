@@ -24,7 +24,7 @@ import { loadConfig } from '../../code/backend/src/foundation/config';
 const knowledgeFixture = currentKnowledgeFixture();
 function interview(answers: string[]): Interview {
   const state = newInterviewState('controlled', {
-    job: 'frontend',
+    job: 'web-frontend',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     difficulty: '基础',

@@ -109,7 +109,7 @@ async function main() {
       maintain: rt.maintain,
       isCancelled: rt.isCancelled,
     });
-    phase = 'frontend';
+    phase = 'web-frontend';
     next = spawn(
       process.execPath,
       [

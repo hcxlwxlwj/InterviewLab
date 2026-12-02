@@ -131,7 +131,7 @@ async function main() {
       (type) => !selectedType || type === selectedType,
     )) {
       const state = newInterviewState('synthetic-policy-qa', {
-        job: 'frontend',
+        job: 'web-frontend',
         career_stage: type === 'hr' ? 'campus' : 'internship',
         interview_type: type,
         duration_minutes: type === 'mixed' ? 20 : 10,

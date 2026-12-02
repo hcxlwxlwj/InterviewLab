@@ -12,7 +12,7 @@ import { createAllRoleKnowledge } from '../../code/backend/src/modules/knowledge
 import { loadConfig } from '../../code/backend/src/foundation/config';
 
 const configuration: InterviewConfig = {
-  job: 'frontend',
+  job: 'web-frontend',
   career_stage: 'internship',
   interview_type: 'hr',
   difficulty: '基础',
@@ -99,11 +99,17 @@ test('missing defaults and a confirmed experience never replace a resume choice'
   }
 });
 
-test('AI product designer selects campus instead of submitting an unsupported internship stage', () => {
-  const job = getJob('ai-designer')!;
-  const selected = selectInterviewJob(configuration, job);
-  assert.equal(selected.job, 'ai-designer');
-  assert.equal(selected.career_stage, 'campus');
+/** v3 publishes internship + campus on every template, so only a retired stage value is unsupported. */
+const unsupportedStage = 'social' as unknown as InterviewConfig['career_stage'];
+
+test('selecting a v3 template keeps a supported stage and rejects a retired one', () => {
+  const job = getJob('backend-general')!;
+  assert.deepEqual(job.stages, ['internship', 'campus']);
+  const supported = selectInterviewJob({ ...configuration, career_stage: 'campus' }, job);
+  assert.equal(supported.career_stage, 'campus');
+  const selected = selectInterviewJob({ ...configuration, career_stage: unsupportedStage }, job);
+  assert.equal(selected.job, 'backend-general');
+  assert.equal(selected.career_stage, job.stages[0]);
   assert.equal(selected.interview_type, 'technical_qa');
   assert.equal(selected.interaction_mode, 'realtime_video');
   assert.deepEqual(selected.resume_ref, configuration.resume_ref);
@@ -113,7 +119,7 @@ test('AI product designer selects campus instead of submitting an unsupported in
 test('switching back preserves a supported stage and retains unrelated settings', () => {
   const selected = selectInterviewJob(
     { ...configuration, career_stage: 'campus' },
-    getJob('frontend')!,
+    getJob('web-frontend')!,
   );
   assert.equal(selected.career_stage, 'campus');
   assert.equal(selected.duration_minutes, 10);
@@ -121,38 +127,46 @@ test('switching back preserves a supported stage and retains unrelated settings'
 });
 
 test('a job entry overrides an older setup while preserving unrelated user choices', () => {
-  const job = getJob('ai-designer')!;
-  const selected = initialInterviewConfiguration(job, configuration);
+  const job = getJob('backend-general')!;
+  const selected = initialInterviewConfiguration(job, {
+    ...configuration,
+    job: 'web-frontend',
+    career_stage: unsupportedStage,
+  });
   assert.equal(selected.job, job.id);
-  assert.equal(selected.career_stage, 'campus');
+  assert.equal(selected.career_stage, job.stages[0]);
   assert.equal(selected.interview_type, 'technical_qa');
   assert.equal(selected.interaction_mode, configuration.interaction_mode);
   assert.deepEqual(selected.resume_ref, configuration.resume_ref);
-  assert.equal(configuration.job, 'frontend');
+  assert.equal(configuration.job, 'web-frontend');
   assert.deepEqual(
-    initialInterviewConfiguration(getJob('frontend')!, configuration),
+    initialInterviewConfiguration(getJob('web-frontend')!, configuration),
     configuration,
   );
 });
 
 test('restoring the same job normalizes an unsupported stage without losing its settings', () => {
-  const job = getJob('ai-designer')!;
-  const restored = { ...configuration, job: job.id };
+  const job = getJob('backend-general')!;
+  const restored: InterviewConfig = {
+    ...configuration,
+    job: job.id,
+    career_stage: unsupportedStage,
+  };
   const selected = initialInterviewConfiguration(job, restored);
-  assert.deepEqual(selected, { ...restored, career_stage: 'campus' });
-  assert.equal(restored.career_stage, 'internship');
+  assert.deepEqual(selected, { ...restored, career_stage: job.stages[0] });
+  assert.equal(restored.career_stage, unsupportedStage);
   assert.equal(selected.interview_type, 'hr');
   assert.deepEqual(selected.resume_ref, configuration.resume_ref);
 });
 
 test('setup recovery retains a known job and allows selection for an unknown target', () => {
-  assert.equal(interviewSetupPath('frontend'), '/interview/setup?job=frontend');
+  assert.equal(interviewSetupPath('web-frontend'), '/interview/setup?job=web-frontend');
   assert.equal(interviewSetupPath('role/中文'), '/interview/setup?job=role%2F%E4%B8%AD%E6%96%87');
   assert.equal(interviewSetupPath(), '/interview/setup');
   assert.equal(interviewSetupPath(''), '/interview/setup');
-  const fresh = initialInterviewConfiguration(getJob('ai-designer')!, null);
-  assert.equal(fresh.job, 'ai-designer');
-  assert.equal(fresh.career_stage, 'campus');
+  const fresh = initialInterviewConfiguration(getJob('backend-general')!, null);
+  assert.equal(fresh.job, 'backend-general');
+  assert.equal(fresh.career_stage, 'internship');
   assert.equal(fresh.interaction_mode, 'text_fallback');
 });
 

@@ -74,7 +74,7 @@ async function answered() {
   let view = await rt.interviews.create(
     owner,
     {
-      job: 'frontend',
+      job: 'web-frontend',
       career_stage: 'internship',
       interview_type: 'technical_qa',
       duration_minutes: 10,

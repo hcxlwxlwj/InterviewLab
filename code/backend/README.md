@@ -7,7 +7,7 @@ Fastify API 与 pg-boss worker 共用一个后端包。公共基础统一维护�
 | 能力 | 状态 |
 | --- | --- |
 | 独立 API、配置校验、错误、日志、OpenAPI、构建 | 已实现 |
-| 岗位分类、分页列表、详情及来源 | 已实现，读取现有 1269 个公开岗位；主问题与补充层的统计见[内容清单](../../docs/algorithm/content/README.md) |
+| 岗位分类、分页列表、详情 | 已实现，读取 v3 的 8 个一级大类与 92 个岗位模板（736 道原创主问题）；统计见[内容清单](../../docs/algorithm/content/README.md) |
 | PostgreSQL 迁移、事务、幂等、outbox、任务执行、worker 心跳 | 已实现公共基础，业务处理器另行注册 |
 | 同源代理、公共 HTTP 客户端和登录入口 | 已实现，见[前端接入](../frontend/README.md) |
 | Better Auth、Cookie 会话、角色校验、注册及受邀账号命令 | 已实现，配置后启用公开邮箱密码注册 |

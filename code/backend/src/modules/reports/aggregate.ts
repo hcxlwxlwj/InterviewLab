@@ -180,12 +180,8 @@ function applyIndicatorScores(
   barsValues: InterviewEvaluation[],
   answeredCount: number,
 ) {
-  if (
-    !barsValues.length ||
-    state.view.configuration.job !== 'frontend' ||
-    state.view.configuration.career_stage !== 'internship'
-  )
-    return;
+  // Only evaluations frozen with the indicator standard may drive per-indicator scores.
+  if (!barsValues.length) return;
   const indicators = aggregateIndicatorScores(barsValues);
   // Never mix a historical holistic score with the new per-indicator standard.
   for (const key of keys.filter((item) => item !== 'coding_ability')) {

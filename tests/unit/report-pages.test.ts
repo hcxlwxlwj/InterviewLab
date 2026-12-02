@@ -76,7 +76,7 @@ function interview(overrides: Partial<Interview> = {}): Interview {
     parent_revision: 2,
     retry_goal: null,
     status: 'completed',
-    configuration: { job: 'frontend' },
+    configuration: { job: 'web-frontend' },
     turns: [turn()],
     ...overrides,
   } as Interview;
@@ -323,7 +323,7 @@ test('whole practice pages retain question navigation, current answer feedback a
     assert.match(html, /逐题复盘与重练/);
     assert.match(html, /上次操作结果尚未确认/);
     assert.match(html, /href="\/reports\/original"/);
-    assert.match(html, /href="\/interview\/setup\?job=frontend"/);
+    assert.match(html, /href="\/interview\/setup\?job=web-frontend"/);
     const navigation =
       html.match(/<nav[^>]*aria-label="按主问题浏览"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
     for (const id of ['main', 'second', 'skipped', 'waiting'])

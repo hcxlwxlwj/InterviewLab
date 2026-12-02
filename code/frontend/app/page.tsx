@@ -1,5 +1,5 @@
 'use client';
-import { JOBS } from '@interviewlab/backend/content';
+import { JOBS, JOB_CATEGORIES } from '@interviewlab/backend/content';
 import {
   ArrowDown,
   ArrowRight,
@@ -112,9 +112,9 @@ export default function Home() {
             <div className="filter-tabs" role="group" aria-label="筛选岗位">
               {[
                 { id: 'all', title: '推荐方向' },
-                { id: 'software', title: '软件开发' },
-                { id: 'ai', title: 'AI 与大模型' },
-                { id: 'product', title: '产品' },
+                ...JOB_CATEGORIES.filter((category) =>
+                  ['backend-systems', 'ai-models', 'frontend-client'].includes(category.id),
+                ).map((category) => ({ id: category.id, title: category.title })),
               ].map((j) => (
                 <button
                   key={j.id}
@@ -131,11 +131,11 @@ export default function Home() {
             {JOBS.filter((j) =>
               filter === 'all'
                 ? [
-                    'frontend',
-                    'llm-app',
-                    'ai-product',
+                    'web-frontend',
+                    'agent-algorithm',
+                    'ai-app-backend',
                     'data-analysis',
-                    'backend',
+                    'backend-general',
                     'sdet',
                   ].includes(j.id)
                 : j.category_id === filter,
@@ -144,7 +144,7 @@ export default function Home() {
               .map((j) => (
                 <Link href={`/jobs/${j.id}`} className="job-card" key={j.id}>
                   <span className="job-card-icon">
-                    <JobIcon job={j.id} />
+                    <JobIcon category={j.category_id} />
                   </span>
                   <h3>{j.title}</h3>
                   <p>{j.subtitle}</p>

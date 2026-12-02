@@ -509,7 +509,7 @@ flowchart LR
   classDef default fill:#eeebff,stroke:#9873ff,color:#222;
 ```
 
-岗位要求、专业知识、问题方法、评价参考属于同一服务的不同用途，约束暴露场景；共通知识关联复用。1000 岗位有映射不代表专业覆盖充分，真实全量向量正式发布与九类质量对照未完成。算法及覆盖见[知识与 Agent](../algorithm/knowledge_and_agent.md)。
+岗位要求、问题方法属于同一服务的不同用途，约束暴露场景；共通知识关联复用。92 个岗位模板有映射不代表专业覆盖充分，真实全量向量正式发布与九类质量对照未完成。算法及覆盖见[知识与 Agent](../algorithm/knowledge_and_agent.md)。
 
 ### 8.4 数据模型 / 表结构
 

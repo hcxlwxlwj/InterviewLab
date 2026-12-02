@@ -120,7 +120,7 @@ test('interview retrieval tool preserves the frozen knowledge, answer and cancel
   };
   const args: Parameters<InterviewKnowledgeRuntime['context']> = [
     {
-      job: 'backend',
+      job: 'backend-general',
       career_stage: 'internship',
       interview_type: 'technical_qa',
       difficulty: '基础',

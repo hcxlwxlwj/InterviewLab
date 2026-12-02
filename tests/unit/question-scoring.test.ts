@@ -95,7 +95,7 @@ test('HR aggregates only examined dimensions and excludes administrative-only qu
     ['communication', 'motivation'],
   );
   const state = newInterviewState('hr-test', {
-    job: 'frontend',
+    job: 'web-frontend',
     career_stage: 'internship',
     interview_type: 'hr',
     duration_minutes: 10,
@@ -242,7 +242,7 @@ test('six-dimensional evidence can reference earlier answers in the same group w
 test('scores remain visible when summary fails and cannot be replaced by summary model scores', () => {
   const t = turn('t'),
     state = newInterviewState('test', {
-      job: 'frontend',
+      job: 'web-frontend',
       career_stage: 'internship',
       interview_type: 'technical_qa',
       difficulty: '基础',

@@ -1,4 +1,5 @@
 'use client';
+import { JOB_CATEGORIES } from '@interviewlab/backend/content';
 import {
   STAGE_LABELS,
   type CareerStage,
@@ -239,6 +240,8 @@ export function LiveJobDetail({ id }: { id: string }) {
   return <JobDetail job={resource.value} sources={resource.value.sources} />;
 }
 export function JobDetail({ job, sources }: { job: JobTemplate; sources: ContentSource[] }) {
+  const categoryTitle =
+    JOB_CATEGORIES.find((category) => category.id === job.category_id)?.title ?? job.category_id;
   return (
     <>
       <Header />
@@ -248,7 +251,7 @@ export function JobDetail({ job, sources }: { job: JobTemplate; sources: Content
             <div className="job-breadcrumb">
               <Link href="/jobs">岗位库</Link>
               <span>/</span>
-              <Link href={`/jobs?category=${job.category_id}`}>{job.category_id}</Link>
+              <Link href={`/jobs?category=${job.category_id}`}>{categoryTitle}</Link>
               <span>/</span>
               <span>{job.title}</span>
             </div>
@@ -275,7 +278,7 @@ export function JobDetail({ job, sources }: { job: JobTemplate; sources: Content
               <a href="#job-jd">岗位 JD</a>
               <a href="#job-topics">考查主题</a>
               <a href="#job-questions">典型问题</a>
-              <a href="#job-sources">资料来源</a>
+              {sources.length ? <a href="#job-sources">资料来源</a> : null}
             </nav>
             <article className="job-article library-panel" id="job-jd">
               {(
@@ -331,37 +334,24 @@ export function JobDetail({ job, sources }: { job: JobTemplate; sources: Content
                       <p className="muted">
                         适用：{q.stages.map((s) => STAGE_LABELS[s]).join(' / ')} · {q.difficulty}
                       </p>
-                      {q.source_refs.map((id) => {
-                        const s = sources.find((s) => s.id === id);
-                        return s ? (
-                          <a
-                            key={id}
-                            href={s.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-link"
-                          >
-                            知识参考
-                            <ExternalLink size={14} />
-                          </a>
-                        ) : null;
-                      })}
                     </div>
                   </details>
                 ))}
               </div>
             </section>
-            <section id="job-sources" className="library-panel source-list">
-              <h2>资料来源与版本</h2>
-              {sources.map((s) => (
-                <div key={s.id}>
-                  <a href={s.url} target="_blank" rel="noreferrer" className="text-link">
-                    {s.title}
-                    <ExternalLink size={16} />
-                  </a>
-                </div>
-              ))}
-            </section>
+            {sources.length ? (
+              <section id="job-sources" className="library-panel source-list">
+                <h2>资料来源与版本</h2>
+                {sources.map((s) => (
+                  <div key={s.id}>
+                    <a href={s.url} target="_blank" rel="noreferrer" className="text-link">
+                      {s.title}
+                      <ExternalLink size={16} />
+                    </a>
+                  </div>
+                ))}
+              </section>
+            ) : null}
           </div>
         </div>
       </main>

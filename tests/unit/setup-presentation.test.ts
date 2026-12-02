@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
-import type { PersonalMaterial } from '@interviewlab/core';
+import type { JobTemplate, PersonalMaterial } from '@interviewlab/core';
 import { getJob } from '../../code/backend/src/content/index';
 import { SessionProvider } from '../../code/frontend/components/session-provider';
 import { InterviewSetupPage } from '../../code/frontend/components/interview-setup';
@@ -19,7 +19,7 @@ import { SetupPanels } from '../../code/frontend/features/live-interview/setup-p
 import { SetupSummary } from '../../code/frontend/features/live-interview/setup-summary';
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
-const job = getJob('ai-designer')!;
+const job = getJob('web-frontend')!;
 const noop = () => {};
 const material: PersonalMaterial = {
   id: 'resume',
@@ -89,8 +89,21 @@ test('setup panels distinguish a fixed job entry from the navigation dropdown', 
   for (const heading of ['面试方向', '面试设置', '面试简历', '作答方式']) {
     assert.match(fixed, new RegExp(heading));
   }
-  assert.match(fixed, /name="career-stage"[^>]*checked=""[^>]*value="campus"/);
-  assert.doesNotMatch(fixed, /name="career-stage"[^>]*value="internship"/);
+  // Every v3 template publishes both stages, so both radios render and the entry
+  // stage (job.stages[0]) is the checked one.
+  assert.match(fixed, /name="career-stage"[^>]*checked=""[^>]*value="internship"/);
+  assert.match(fixed, /name="career-stage"[^>]*value="campus"/);
+  // A template that only covers 校招 must still hide the internship choice.
+  const campusOnly: JobTemplate = { ...job, stages: ['campus'] };
+  const narrow = panels(
+    model({
+      selected: campusOnly,
+      config: { ...model().config, career_stage: 'campus' },
+    }),
+    false,
+  );
+  assert.match(narrow, /name="career-stage"[^>]*checked=""[^>]*value="campus"/);
+  assert.doesNotMatch(narrow, /name="career-stage"[^>]*value="internship"/);
 });
 
 test('setup keeps material errors distinct from an empty optional resume list', () => {
@@ -189,7 +202,7 @@ test('real setup hook initializes a supported job and waits for profiles before 
   const html = renderToStaticMarkup(withProviders(React.createElement(Probe)));
   assert.ok(current);
   assert.equal(current.config.job, job.id);
-  assert.equal(current.config.career_stage, 'campus');
+  assert.equal(current.config.career_stage, job.stages[0]);
   assert.equal(current.canStart, false);
   assert.match(html, /<button[^>]*disabled=""/);
 });

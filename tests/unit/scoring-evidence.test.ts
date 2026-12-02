@@ -127,7 +127,7 @@ test('a greeting creates an audited non-answer evaluation with no numeric score,
   assert.deepEqual(value.strengths, []);
   assert.deepEqual(value.gaps, []);
   const state = newInterviewState('synthetic', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     duration_minutes: 10,
@@ -454,7 +454,7 @@ test('a later greeting cannot supply evidence but does not erase an earlier genu
 
 test('six non-HR dimensions aggregate from distinct actual questions, with no dilution by unexamined dimensions', async () => {
   const state = newInterviewState('synthetic', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     duration_minutes: 20,
@@ -572,7 +572,7 @@ test('frozen professional context is separate from answer evidence and cannot ex
 
 test('role-fit evaluation receives frozen public requirements without private preparation facts', async () => {
   const role = {
-    job_id: 'backend',
+    job_id: 'backend-general',
     job_title: '后端开发',
     job_version: 2,
     description: '服务端开发',
@@ -632,7 +632,7 @@ test('role-fit evaluation receives frozen public requirements without private pr
 
 test('a v3 single-question practice keeps its actual question score without requiring six whole-interview dimensions', async () => {
   const state = newInterviewState('practice-test', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     duration_minutes: 10,
@@ -678,7 +678,7 @@ test('one-topic summary copies checked cumulative results without inventing find
   assert.equal(summary.feedback_template.next_expectation, final.retry_goal);
   assert.match(summary.limitations[0], /仅完成一个已评分主问题/);
   const state = newInterviewState('single-topic', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     duration_minutes: 10,

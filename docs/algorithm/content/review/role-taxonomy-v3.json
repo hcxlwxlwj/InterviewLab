@@ -1,0 +1,574 @@
+{
+  "taxonomy_version": "role-taxonomy-v3",
+  "status": "approved",
+  "created_at": "2026-11-29",
+  "coverage_target": 92,
+  "primary_class_rule": "每个岗位模板必须且只能归入一个一级大类，二级岗位模板作为独立招聘考查单元。",
+  "preservation_rule": "v3 以8个大类和92个岗位模板重新建立内容基线，不继承旧岗位ID、旧来源题集或旧专业知识卡。",
+  "classes": [
+    {
+      "id": "backend-systems",
+      "title": "后端与基础系统",
+      "direction_id": "backend-systems",
+      "description": "覆盖业务后端、分布式系统、云原生服务、基础软件与实时数据通道。",
+      "include": [
+        "后端开发工程师（通用）",
+        "高并发/分布式系统开发",
+        "云原生与微服务开发",
+        "API 与业务中台开发",
+        "区块链/Web3 开发",
+        "AI 应用开发工程师（Agent/RAG）",
+        "AI 全栈工程师（Product Engineer）",
+        "全栈开发工程师",
+        "操作系统/内核开发",
+        "数据库内核开发",
+        "分布式存储开发",
+        "中间件开发",
+        "音视频/流媒体开发"
+      ],
+      "exclude": [
+        "具体企业招聘信息、薪资承诺和候选人个人经历事实不作为岗位模板内容"
+      ],
+      "role_families": [
+        {
+          "id": "backend-general",
+          "title": "后端开发工程师（通用）"
+        },
+        {
+          "id": "distributed-backend",
+          "title": "高并发/分布式系统开发"
+        },
+        {
+          "id": "cloud-native-backend",
+          "title": "云原生与微服务开发"
+        },
+        {
+          "id": "api-platform-backend",
+          "title": "API 与业务中台开发"
+        },
+        {
+          "id": "web3-backend",
+          "title": "区块链/Web3 开发"
+        },
+        {
+          "id": "ai-app-backend",
+          "title": "AI 应用开发工程师（Agent/RAG）"
+        },
+        {
+          "id": "ai-fullstack",
+          "title": "AI 全栈工程师（Product Engineer）"
+        },
+        {
+          "id": "fullstack-engineer",
+          "title": "全栈开发工程师"
+        },
+        {
+          "id": "os-kernel",
+          "title": "操作系统/内核开发"
+        },
+        {
+          "id": "database-kernel",
+          "title": "数据库内核开发"
+        },
+        {
+          "id": "distributed-storage",
+          "title": "分布式存储开发"
+        },
+        {
+          "id": "middleware",
+          "title": "中间件开发"
+        },
+        {
+          "id": "av-streaming",
+          "title": "音视频/流媒体开发"
+        }
+      ]
+    },
+    {
+      "id": "ai-models",
+      "title": "人工智能与大模型",
+      "direction_id": "ai-models",
+      "description": "覆盖模型训练、算法研究、多模态与语音、训练推理基础设施、评测和安全对齐。",
+      "include": [
+        "预训练算法工程师",
+        "后训练/对齐算法（Post-train / RL）",
+        "多模态算法工程师",
+        "具身智能/世界模型算法",
+        "AI 研究员（Research Scientist）",
+        "Agent 智能体算法工程师",
+        "自然语言处理（NLP）",
+        "计算机视觉（CV/图像算法）",
+        "语音与音频算法",
+        "AIGC 生成算法",
+        "大模型训练框架工程师",
+        "大模型推理加速工程师",
+        "GPU/异构算子开发（CUDA/Triton）",
+        "AI 编译器工程师",
+        "合成数据与管线工程师",
+        "大模型/Agent 评测（AI Eval）",
+        "AI 安全与对齐评测",
+        "AI 训练师/数据专家"
+      ],
+      "exclude": [
+        "具体企业招聘信息、薪资承诺和候选人个人经历事实不作为岗位模板内容"
+      ],
+      "role_families": [
+        {
+          "id": "pretraining-algorithm",
+          "title": "预训练算法工程师"
+        },
+        {
+          "id": "post-training-alignment",
+          "title": "后训练/对齐算法（Post-train / RL）"
+        },
+        {
+          "id": "multimodal-algorithm",
+          "title": "多模态算法工程师"
+        },
+        {
+          "id": "embodied-world-model",
+          "title": "具身智能/世界模型算法"
+        },
+        {
+          "id": "ai-researcher",
+          "title": "AI 研究员（Research Scientist）"
+        },
+        {
+          "id": "agent-algorithm",
+          "title": "Agent 智能体算法工程师"
+        },
+        {
+          "id": "nlp-algorithm",
+          "title": "自然语言处理（NLP）"
+        },
+        {
+          "id": "cv-algorithm",
+          "title": "计算机视觉（CV/图像算法）"
+        },
+        {
+          "id": "speech-audio-algorithm",
+          "title": "语音与音频算法"
+        },
+        {
+          "id": "aigc-algorithm",
+          "title": "AIGC 生成算法"
+        },
+        {
+          "id": "llm-training-framework",
+          "title": "大模型训练框架工程师"
+        },
+        {
+          "id": "llm-inference-acceleration",
+          "title": "大模型推理加速工程师"
+        },
+        {
+          "id": "gpu-operator",
+          "title": "GPU/异构算子开发（CUDA/Triton）"
+        },
+        {
+          "id": "ai-compiler",
+          "title": "AI 编译器工程师"
+        },
+        {
+          "id": "synthetic-data-pipeline",
+          "title": "合成数据与管线工程师"
+        },
+        {
+          "id": "ai-evaluation",
+          "title": "大模型/Agent 评测（AI Eval）"
+        },
+        {
+          "id": "ai-safety-evaluation",
+          "title": "AI 安全与对齐评测"
+        },
+        {
+          "id": "ai-trainer-data-specialist",
+          "title": "AI 训练师/数据专家"
+        }
+      ]
+    },
+    {
+      "id": "business-algorithm-data",
+      "title": "业务算法与大数据",
+      "direction_id": "business-algorithm-data",
+      "description": "覆盖推荐搜索广告、风险与优化算法、数据平台、分析与数据治理。",
+      "include": [
+        "推荐算法工程师",
+        "搜索算法工程师",
+        "计算广告算法工程师",
+        "风控与反作弊算法",
+        "运筹优化/智能定价算法",
+        "大数据开发工程师",
+        "数据仓库/ETL 工程师",
+        "实时计算开发工程师",
+        "数据架构师",
+        "数据治理工程师",
+        "数据分析师",
+        "商业智能（BI）工程师",
+        "数据挖掘工程师",
+        "增长策略分析师"
+      ],
+      "exclude": [
+        "具体企业招聘信息、薪资承诺和候选人个人经历事实不作为岗位模板内容"
+      ],
+      "role_families": [
+        {
+          "id": "recommendation-algorithm",
+          "title": "推荐算法工程师"
+        },
+        {
+          "id": "search-algorithm",
+          "title": "搜索算法工程师"
+        },
+        {
+          "id": "advertising-algorithm",
+          "title": "计算广告算法工程师"
+        },
+        {
+          "id": "fraud-risk-algorithm",
+          "title": "风控与反作弊算法"
+        },
+        {
+          "id": "optimization-pricing-algorithm",
+          "title": "运筹优化/智能定价算法"
+        },
+        {
+          "id": "big-data-engineering",
+          "title": "大数据开发工程师"
+        },
+        {
+          "id": "data-warehouse-etl",
+          "title": "数据仓库/ETL 工程师"
+        },
+        {
+          "id": "realtime-compute",
+          "title": "实时计算开发工程师"
+        },
+        {
+          "id": "data-architect",
+          "title": "数据架构师"
+        },
+        {
+          "id": "data-governance",
+          "title": "数据治理工程师"
+        },
+        {
+          "id": "data-analysis",
+          "title": "数据分析师"
+        },
+        {
+          "id": "bi-engineering",
+          "title": "商业智能（BI）工程师"
+        },
+        {
+          "id": "data-mining",
+          "title": "数据挖掘工程师"
+        },
+        {
+          "id": "growth-strategy-analyst",
+          "title": "增长策略分析师"
+        }
+      ]
+    },
+    {
+      "id": "frontend-client",
+      "title": "前端、移动端与图形",
+      "direction_id": "frontend-client",
+      "description": "覆盖 Web 与客户端工程、跨端和移动开发、图形渲染、引擎及 XR。",
+      "include": [
+        "Web 前端开发工程师",
+        "Node.js 全栈/中间层开发",
+        "跨端开发工程师（Flutter/RN/小程序）",
+        "前端架构师",
+        "鸿蒙（HarmonyOS）开发工程师",
+        "Android 开发工程师",
+        "iOS 开发工程师",
+        "游戏客户端开发",
+        "游戏引擎开发（UE/Unity/自研）",
+        "计算机图形学/渲染工程师",
+        "XR/空间计算开发",
+        "技术美术（TA）"
+      ],
+      "exclude": [
+        "具体企业招聘信息、薪资承诺和候选人个人经历事实不作为岗位模板内容"
+      ],
+      "role_families": [
+        {
+          "id": "web-frontend",
+          "title": "Web 前端开发工程师"
+        },
+        {
+          "id": "node-fullstack",
+          "title": "Node.js 全栈/中间层开发"
+        },
+        {
+          "id": "cross-platform-client",
+          "title": "跨端开发工程师（Flutter/RN/小程序）"
+        },
+        {
+          "id": "frontend-architect",
+          "title": "前端架构师"
+        },
+        {
+          "id": "harmonyos-client",
+          "title": "鸿蒙（HarmonyOS）开发工程师"
+        },
+        {
+          "id": "android-client",
+          "title": "Android 开发工程师"
+        },
+        {
+          "id": "ios-client",
+          "title": "iOS 开发工程师"
+        },
+        {
+          "id": "game-client",
+          "title": "游戏客户端开发"
+        },
+        {
+          "id": "game-engine",
+          "title": "游戏引擎开发（UE/Unity/自研）"
+        },
+        {
+          "id": "rendering-engine",
+          "title": "计算机图形学/渲染工程师"
+        },
+        {
+          "id": "xr-spatial-computing",
+          "title": "XR/空间计算开发"
+        },
+        {
+          "id": "technical-artist",
+          "title": "技术美术（TA）"
+        }
+      ]
+    },
+    {
+      "id": "infra-security",
+      "title": "云计算、运维与安全",
+      "direction_id": "infra-security",
+      "description": "覆盖平台运维、可靠性、研发效能、数据库管理、网络安全与数据合规。",
+      "include": [
+        "SRE 站点可靠性工程师",
+        "AI 算力集群运维（AI SRE）",
+        "云平台/K8s 运维工程师",
+        "DevOps / 研发效能开发",
+        "DBA 数据库管理员",
+        "网络安全工程师",
+        "渗透测试/红蓝对抗工程师",
+        "应用安全/代码审计",
+        "安全架构师",
+        "数据安全与隐私合规工程师"
+      ],
+      "exclude": [
+        "具体企业招聘信息、薪资承诺和候选人个人经历事实不作为岗位模板内容"
+      ],
+      "role_families": [
+        {
+          "id": "site-reliability-engineer",
+          "title": "SRE 站点可靠性工程师"
+        },
+        {
+          "id": "ai-sre",
+          "title": "AI 算力集群运维（AI SRE）"
+        },
+        {
+          "id": "cloud-platform-operations",
+          "title": "云平台/K8s 运维工程师"
+        },
+        {
+          "id": "devops-platform-engineering",
+          "title": "DevOps / 研发效能开发"
+        },
+        {
+          "id": "database-administrator",
+          "title": "DBA 数据库管理员"
+        },
+        {
+          "id": "network-security-engineer",
+          "title": "网络安全工程师"
+        },
+        {
+          "id": "penetration-testing",
+          "title": "渗透测试/红蓝对抗工程师"
+        },
+        {
+          "id": "application-security-audit",
+          "title": "应用安全/代码审计"
+        },
+        {
+          "id": "security-architect",
+          "title": "安全架构师"
+        },
+        {
+          "id": "data-security-compliance",
+          "title": "数据安全与隐私合规工程师"
+        }
+      ]
+    },
+    {
+      "id": "quality-testing",
+      "title": "质量保障与测试",
+      "direction_id": "quality-testing",
+      "description": "覆盖测试开发、自动化、性能、AI 质量、游戏及软硬件兼容性验证。",
+      "include": [
+        "测试开发工程师（SDET）",
+        "自动化测试工程师",
+        "性能与压测工程师",
+        "软件测试工程师",
+        "大模型与智能体质量保障（AI QA）",
+        "游戏测试工程师",
+        "客户端/兼容性测试",
+        "硬件与嵌入式测试"
+      ],
+      "exclude": [
+        "具体企业招聘信息、薪资承诺和候选人个人经历事实不作为岗位模板内容"
+      ],
+      "role_families": [
+        {
+          "id": "sdet",
+          "title": "测试开发工程师（SDET）"
+        },
+        {
+          "id": "automated-testing",
+          "title": "自动化测试工程师"
+        },
+        {
+          "id": "performance-testing",
+          "title": "性能与压测工程师"
+        },
+        {
+          "id": "software-testing",
+          "title": "软件测试工程师"
+        },
+        {
+          "id": "ai-qa",
+          "title": "大模型与智能体质量保障（AI QA）"
+        },
+        {
+          "id": "game-testing",
+          "title": "游戏测试工程师"
+        },
+        {
+          "id": "client-compatibility-testing",
+          "title": "客户端/兼容性测试"
+        },
+        {
+          "id": "hardware-embedded-testing",
+          "title": "硬件与嵌入式测试"
+        }
+      ]
+    },
+    {
+      "id": "embedded-hardware-robotics",
+      "title": "嵌入式、硬件与机器人",
+      "direction_id": "embedded-hardware-robotics",
+      "description": "覆盖嵌入式与驱动、芯片软件、实时系统、自动驾驶、机器人和智能座舱。",
+      "include": [
+        "嵌入式软件工程师",
+        "驱动/BSP 开发工程师",
+        "FPGA/芯片软件开发",
+        "RTOS 实时系统开发",
+        "物联网（IoT）开发",
+        "自动驾驶规控算法（PnC）",
+        "SLAM 与高精定位工程师",
+        "机器人运动控制工程师",
+        "智能座舱系统开发"
+      ],
+      "exclude": [
+        "具体企业招聘信息、薪资承诺和候选人个人经历事实不作为岗位模板内容"
+      ],
+      "role_families": [
+        {
+          "id": "embedded-software",
+          "title": "嵌入式软件工程师"
+        },
+        {
+          "id": "driver-bsp",
+          "title": "驱动/BSP 开发工程师"
+        },
+        {
+          "id": "fpga-chip-software",
+          "title": "FPGA/芯片软件开发"
+        },
+        {
+          "id": "rtos-engineering",
+          "title": "RTOS 实时系统开发"
+        },
+        {
+          "id": "iot-development",
+          "title": "物联网（IoT）开发"
+        },
+        {
+          "id": "autonomous-driving-pnc",
+          "title": "自动驾驶规控算法（PnC）"
+        },
+        {
+          "id": "slam-localization",
+          "title": "SLAM 与高精定位工程师"
+        },
+        {
+          "id": "robot-motion-control",
+          "title": "机器人运动控制工程师"
+        },
+        {
+          "id": "smart-cockpit-system",
+          "title": "智能座舱系统开发"
+        }
+      ]
+    },
+    {
+      "id": "tech-delivery",
+      "title": "技术管理与交付支撑",
+      "direction_id": "tech-delivery",
+      "description": "覆盖技术领导、架构、技术方案、项目交付、敏捷与客户成功。",
+      "include": [
+        "技术总监 / VP / CTO",
+        "研发经理 / Tech Lead",
+        "系统架构师",
+        "解决方案架构师（SA）",
+        "技术项目经理（TPM）",
+        "敏捷教练 / Scrum Master",
+        "售前技术支持工程师",
+        "技术客户成功（TAM）"
+      ],
+      "exclude": [
+        "具体企业招聘信息、薪资承诺和候选人个人经历事实不作为岗位模板内容"
+      ],
+      "role_families": [
+        {
+          "id": "engineering-executive",
+          "title": "技术总监 / VP / CTO"
+        },
+        {
+          "id": "engineering-manager",
+          "title": "研发经理 / Tech Lead"
+        },
+        {
+          "id": "system-architect",
+          "title": "系统架构师"
+        },
+        {
+          "id": "solutions-architect",
+          "title": "解决方案架构师（SA）"
+        },
+        {
+          "id": "technical-project-manager",
+          "title": "技术项目经理（TPM）"
+        },
+        {
+          "id": "scrum-master",
+          "title": "敏捷教练 / Scrum Master"
+        },
+        {
+          "id": "pre-sales-engineer",
+          "title": "售前技术支持工程师"
+        },
+        {
+          "id": "technical-account-manager",
+          "title": "技术客户成功（TAM）"
+        }
+      ]
+    }
+  ]
+}

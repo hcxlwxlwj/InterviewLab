@@ -11,7 +11,7 @@ import { AnalysisWaiting } from '../../code/frontend/features/live-interview/ana
 const interview = {
   id: 'synthetic',
   job_title: '前端',
-  configuration: { duration_minutes: 10, job: 'frontend' },
+  configuration: { duration_minutes: 10, job: 'web-frontend' },
 } as Interview;
 
 function report(overrides: Partial<InterviewReport> = {}): InterviewReport {

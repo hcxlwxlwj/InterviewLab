@@ -41,7 +41,7 @@ test('retired interview snapshots never invoke a fallback model or rewrite the s
     },
   );
   const state = newInterviewState('synthetic', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     difficulty: '基础',
@@ -103,22 +103,37 @@ const signal = () => new AbortController().signal;
 test('all published roles and active main questions have applicable typed records, without cloning shared foundations', async () => {
   const documents = buildCatalog(),
     manifest = catalogManifest(documents);
-  assert.equal(manifest.jobs, 1269);
-  assert.equal(manifest.lineage.length, 1269);
+  assert.equal(manifest.jobs, 92);
+  assert.equal(manifest.lineage.length, 92);
   assert.equal(manifest.lineage[0].review_method, JOBS[0].review_method);
   assert.equal(
     manifest.lineage.reduce((n, j) => n + j.question_ids.length, 0),
-    10148,
-  );
-  assert.ok(
-    manifest.sources.some((s) => s.verification === 'search_index'),
-    'old source verification is preserved',
+    736,
   );
   assert.ok(catalogTerms('数仓 数据约束 机器人 可用性 state effect').includes('state'));
   assert.ok(!catalogTerms('state effect').includes('副作用'));
-  assert.equal(manifest.questions, 10294);
-  assert.equal(manifest.families.length, 9);
-  assert.ok(manifest.coverage.every((c) => c.professional_cards >= 1));
+  assert.equal(manifest.questions, 736);
+  assert.equal(manifest.documents, 829);
+  assert.equal(manifest.families.length, 8);
+  // 来源层已启用，但只登记检索线索级的外部参考，正文内容仍为平台原创。
+  assert.equal(manifest.sources.length, 924);
+  assert.equal(new Set(manifest.sources.map((s) => s.id)).size, 924);
+  assert.deepEqual(manifest.coverage.map((c) => c.family).sort(), [...manifest.families].sort());
+  assert.ok(
+    manifest.coverage.every(
+      (c) =>
+        c.jobs >= 1 &&
+        c.templates.length === c.jobs &&
+        c.templates.every((id) =>
+          JOBS.some((job) => job.id === id && job.category_id === c.family),
+        ) &&
+        c.limitation.length > 0,
+    ),
+  );
+  assert.equal(
+    manifest.coverage.reduce((n, c) => n + c.jobs, 0),
+    manifest.jobs,
+  );
   for (const job of JOBS) {
     const applicable = documents.flatMap((d) =>
       d.bindings.filter((b) => b.job === job.id).map((b) => ({ d, b })),
@@ -147,8 +162,10 @@ test('all published roles and active main questions have applicable typed record
         ),
       );
   }
-  assert.equal(documents.filter((d) => d.kind === 'professional').length, 9);
-  assert.ok(documents.some((d) => d.kind === 'interview_method' && d.bindings.length === 1269));
+  // The retired supplement, foundations and evaluation-reference layers build no documents.
+  for (const retired of ['professional', 'evaluation_reference'] as const)
+    assert.equal(documents.filter((d) => d.kind === retired).length, 0);
+  assert.ok(documents.some((d) => d.kind === 'interview_method' && d.bindings.length === 92));
   const knowledge = createAllRoleKnowledge(config);
   for (const job of JOBS)
     for (const stage of job.stages) {
@@ -194,7 +211,7 @@ test('resume and preparation reject fabricated quotes and nonexistent evidence i
   await assert.rejects(models.analyze(material, signal()));
   const knowledge = createAllRoleKnowledge(config);
   const state = newInterviewState('synthetic', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'hr',
     difficulty: '基础',
@@ -239,7 +256,7 @@ test('LangChain compatible transport keeps strict stop/length semantics, cancell
 test('new non-frontend turns execute the graph and retain answer revision fencing across all interaction modes', async () => {
   for (const mode of ['text_fallback', 'realtime_voice', 'realtime_video'] as const) {
     const state = newInterviewState('synthetic', {
-      job: 'backend',
+      job: 'backend-general',
       career_stage: 'internship',
       interview_type: 'project_deep_dive',
       difficulty: '基础',

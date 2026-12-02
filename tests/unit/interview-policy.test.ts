@@ -33,7 +33,7 @@ import {
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
 const config = {
-  job: 'frontend',
+  job: 'web-frontend',
   career_stage: 'internship',
   interview_type: 'technical_qa',
   difficulty: '基础',

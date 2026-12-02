@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApp } from '../../code/backend/src/server/app';
-import { JOBS } from '../../code/backend/src/content/index';
 import { loadConfig } from '../../code/backend/src/foundation/config';
 import { requireIdentity, requireSameOrigin } from '../../code/backend/src/foundation/auth';
 import { inputDigest } from '../../code/backend/src/foundation/idempotency';
@@ -44,62 +43,69 @@ test('published catalog has stable opaque cursors, filters and embedded sources'
     pages.push(page);
     cursor = page.next_cursor;
   }
-  assert.equal(pages.length, 43);
+  assert.equal(pages.length, 4);
   assert.deepEqual(
     pages.map((page) => page.items.length),
-    [...Array(42).fill(30), 9],
+    [30, 30, 30, 2],
   );
   assert.equal(pages[pages.length - 1].next_cursor, null);
   assert.equal(
     new Set(pages.flatMap((page) => page.items.map((item: { id: string }) => item.id))).size,
-    1269,
+    92,
   );
   const filtered = await app.inject(
-    '/api/v1/job-templates?category=product&stage=internship&limit=50',
+    '/api/v1/job-templates?category=ai-models&stage=internship&limit=50',
   );
   assert.ok(filtered.json().items.length > 0);
   assert.ok(
     filtered.json().items.every(
       (item: { category_id: string; stages: string[] }) =>
-        item.category_id === 'product' && item.stages.includes('internship'),
+        item.category_id === 'ai-models' && item.stages.includes('internship'),
     ),
   );
-  const byClass = await app.inject('/api/v1/job-templates?primary_class=frontend-client&limit=50');
+  const byClass = await app.inject('/api/v1/job-templates?primary_class=backend-systems&limit=50');
   assert.ok(byClass.json().items.length > 0);
   assert.ok(
-    byClass.json().items.every((item: { primary_class_id: string }) => item.primary_class_id === 'frontend-client'),
+    byClass.json().items.every(
+      (item: { primary_class_id: string }) => item.primary_class_id === 'backend-systems',
+    ),
   );
   const classes = await app.inject('/api/v1/job-classes');
-  assert.equal(classes.json().items.length, 16);
+  assert.equal(classes.json().items.length, 8);
   assert.equal(
-    classes.json().items.reduce((count: number, item: { published_count: number }) => count + item.published_count, 0),
-    1269,
+    classes.json().items.reduce(
+      (count: number, item: { published_count: number }) => count + item.published_count,
+      0,
+    ),
+    92,
   );
-  const detail = (await app.inject('/api/v1/job-templates/ai-product')).json();
-  assert.ok(detail.sources.length > 0);
+  const detail = (await app.inject('/api/v1/job-templates/web-frontend')).json();
+  assert.equal(detail.questions.length, 8);
+  assert.ok(detail.source_refs.length >= 2);
+  assert.deepEqual(
+    detail.sources.map((s: { id: string }) => s.id).sort(),
+    [
+      ...new Set([
+        ...detail.source_refs,
+        ...detail.questions.flatMap((q: { source_refs: string[] }) => q.source_refs),
+      ]),
+    ].sort(),
+  );
   assert.ok(
-    detail.sources.every((source: { id: string }) => detail.source_refs.includes(source.id)),
-  );
-  const latestJobs = JOBS.filter((job) => job.id.startsWith('latest-role-'));
-  assert.equal(latestJobs.length, 269);
-  for (const job of latestJobs) {
-    const response = await app.inject(`/api/v1/job-templates/${job.id}`);
-    assert.equal(response.statusCode, 200, job.id);
-    const latest = response.json();
-    assert.ok(latest.sources.length > 0);
-    assert.ok(
-      latest.sources.some(
-        (source: { freshness_date?: string | null }) => source.freshness_date === null,
+    detail.questions.every((q: { source_refs: string[] }) =>
+      q.source_refs.every((ref: string) =>
+        detail.sources.some((s: { id: string }) => s.id === ref),
       ),
-    );
-  }
-  assert.ok((await app.inject('/api/v1/job-categories')).json().items.length > 0);
+    ),
+    '题目来源引用必须能在详情响应中解析',
+  );
+  assert.ok((await app.inject('/api/v1/job-categories')).json().items.length === 8);
   assert.equal((await app.inject('/api/v1/job-templates/not-published')).statusCode, 404);
   assert.equal(
     (
       await app.inject({
         url: '/api/v1/job-templates',
-        query: { cursor: first.next_cursor, category: 'product' },
+        query: { cursor: first.next_cursor, category: 'ai-models' },
       })
     ).statusCode,
     400,
@@ -108,7 +114,7 @@ test('published catalog has stable opaque cursors, filters and embedded sources'
     (
       await app.inject({
         url: '/api/v1/job-templates',
-        query: { cursor: first.next_cursor, primary_class: 'frontend-client' },
+        query: { cursor: first.next_cursor, primary_class: 'backend-systems' },
       })
     ).statusCode,
     400,

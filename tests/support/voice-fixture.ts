@@ -16,7 +16,7 @@ export function voiceFixture() {
     ended_at: null,
     end_reason: null,
     configuration: {
-      job: 'frontend',
+      job: 'web-frontend',
       career_stage: 'internship',
       interview_type: 'technical_qa',
       difficulty: '基础',

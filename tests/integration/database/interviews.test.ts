@@ -39,7 +39,7 @@ const config = loadConfig({
 });
 const identity = { owner_id: 'synthetic-agent-student', roles: [] };
 const configuration: InterviewConfig = {
-  job: 'frontend',
+  job: 'web-frontend',
   career_stage: 'internship',
   interview_type: 'technical_qa',
   difficulty: '基础',

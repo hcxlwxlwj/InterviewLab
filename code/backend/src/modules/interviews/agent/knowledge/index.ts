@@ -1,12 +1,10 @@
-/** 面试专业知识入口：读取已发布岗位和适用题目，保留来源与内容版本。 */
-import { withFrontendReportReference } from '../../frontend-reference';
+/** 面试专业知识入口：读取已发布岗位模板和适用题目，保留内容版本。 */
+import { withReportReference } from '../../frontend-reference';
 import type { InterviewKnowledgeProvider } from '@interviewlab/core';
-import {
-  PUBLIC_INTERVIEW_SUPPLEMENTS,
-  getJob,
-  localKnowledgeRetriever,
-} from '../../../../content/index';
+import { getJob, localKnowledgeRetriever } from '../../../../content/index';
 import { ServiceError } from '../../../../foundation/errors';
+
+const DIFFICULTY_ORDER = ['基础', '进阶', '挑战'];
 
 /** Structured view of the same published catalog used to build the vector index. */
 export const structuredInterviewKnowledge: InterviewKnowledgeProvider = {
@@ -19,25 +17,13 @@ export const structuredInterviewKnowledge: InterviewKnowledgeProvider = {
       stage: config.career_stage,
       interview_type: config.interview_type,
     });
-    const mainQuestions = result.items.some((question) => question.difficulty === '基础')
-      ? result.items.filter((question) => question.difficulty === '基础')
-      : result.items;
-    const ratedMainQuestions =
-      config.job === 'frontend' ? mainQuestions.map(withFrontendReportReference) : mainQuestions;
-    const supplementPriority = Math.min(result.supplemental_questions.length, 2);
-    // Keep supplemental evidence inside the eight-item preparation budget without displacing the main six.
-    const questions = [
-      ...ratedMainQuestions.slice(0, 6),
-      ...result.supplemental_questions.slice(0, supplementPriority),
-      ...ratedMainQuestions.slice(6),
-      ...result.supplemental_questions.slice(supplementPriority),
-    ];
-    const supplementVersion = PUBLIC_INTERVIEW_SUPPLEMENTS.questions.reduce(
-      (version, question) => Math.max(version, question.version),
-      0,
-    );
+    const questions = [...result.items]
+      .sort(
+        (a, b) => DIFFICULTY_ORDER.indexOf(a.difficulty) - DIFFICULTY_ORDER.indexOf(b.difficulty),
+      )
+      .map(withReportReference);
     return {
-      content_version: `${job.id}:${job.version}:public-${supplementVersion}`,
+      content_version: `${job.id}:${job.version}`,
       questions,
       sources: result.sources,
       missing_reason: questions.length ? null : '暂无适用的已发布专业题目，使用通用流程提问。',

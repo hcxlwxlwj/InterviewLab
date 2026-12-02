@@ -84,16 +84,16 @@ test(
           "SELECT count(DISTINCT job)::int AS jobs FROM knowledge_v2_bindings WHERE release='all-roles-controlled-v1'",
         )
       ).rows[0];
-      assert.equal(counts.jobs, 1269);
+      assert.equal(counts.jobs, 92);
       assert.equal(
         (
           await pool.query(
             "SELECT count(DISTINCT card_id)::int AS n FROM knowledge_v2_chunks WHERE kind='question'",
           )
         ).rows[0].n,
-        10294,
+        736,
       );
-      assert.ok(embeddingRequests < 2000, 'embedding is batched and hash deduplicated');
+      assert.ok(embeddingRequests < 200, 'embedding is batched and hash deduplicated');
       assert.equal(
         (
           await pool.query(
@@ -197,7 +197,7 @@ test(
           await pool.query(
             "SELECT count(*)::int AS n FROM knowledge_v2_chunks WHERE release='all-roles-controlled-v1'",
           )
-        ).rows[0].n > 9000,
+        ).rows[0].n > 800,
         true,
       );
     } finally {

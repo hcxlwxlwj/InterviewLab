@@ -36,8 +36,7 @@ function Form({ jobId }: { jobId?: string }) {
   const jobs = useLiveResource(load, () => false);
   if (!jobs.value) return <CatalogNotice error={jobs.error} retry={() => void jobs.refresh()} />;
   const initialJob =
-    jobs.value.find((job) => job.id === (jobId ?? flow.configuration?.job ?? 'frontend')) ??
-    jobs.value[0];
+    jobs.value.find((job) => job.id === (jobId ?? flow.configuration?.job)) ?? jobs.value[0];
   if (!initialJob)
     return <ErrorNotice message="暂无可用岗位，请稍后重试。" retry={() => void jobs.refresh()} />;
   return (

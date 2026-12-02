@@ -17,7 +17,7 @@ test('HTTP client uses the same origin, preserves idempotency and handles JSON a
   assert.deepEqual(
     await request('/interviews', {
       method: 'POST',
-      body: { job: 'frontend' },
+      body: { job: 'web-frontend' },
       idempotencyKey: 'stable-key',
     }),
     { task_id: 'task' },

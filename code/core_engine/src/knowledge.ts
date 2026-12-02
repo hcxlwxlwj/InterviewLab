@@ -74,16 +74,8 @@ export function createJobCatalog(
   const JOBS = templates.filter((j) => j.status === 'published');
   const CONTENT_SOURCES = sources;
   const SUPPLEMENTAL_QUESTIONS = supplementalQuestions.filter((question) => question.runtime_enabled);
-  const aliases: Record<string, string> = {
-    java: 'backend',
-    'java-backend': 'backend',
-    'machine-learning': 'algorithm',
-    'software-testing': 'testing',
-  };
   function getJob(id: string): JobTemplate | undefined {
-    return JOBS.find(
-      (j) => j.status === 'published' && (j.id === (aliases[id] ?? id) || j.slug === id),
-    );
+    return JOBS.find((j) => j.status === 'published' && (j.id === id || j.slug === id));
   }
   function searchJobs(query: JobSearchQuery = {}) {
     const text = query.search?.trim().toLowerCase();

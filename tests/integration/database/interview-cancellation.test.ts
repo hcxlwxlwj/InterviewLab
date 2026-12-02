@@ -46,7 +46,7 @@ test('pausing cancels a running provider HTTP request; unknown worker types surf
     let v = await runtime.interviews.create(
       identity,
       {
-        job: 'backend',
+        job: 'backend-general',
         career_stage: 'internship',
         interview_type: 'business_scenario',
         difficulty: '基础',

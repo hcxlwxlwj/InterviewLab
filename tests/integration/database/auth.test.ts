@@ -503,7 +503,7 @@ test('two registered cookie accounts isolate real interviews and a privileged ro
     url: '/api/v1/interviews',
     headers: { cookie: first.cookie, origin, 'idempotency-key': randomUUID() },
     payload: {
-      job: 'frontend',
+      job: 'web-frontend',
       career_stage: 'internship',
       interview_type: 'technical_qa',
       difficulty: '基础',

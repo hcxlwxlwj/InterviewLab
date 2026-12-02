@@ -333,34 +333,8 @@ InterviewLab/
 ├── docs/
 │   ├── algorithm/
 │   │   ├── content/
-│   │   │   ├── archive/
-│   │   │   │   ├── jobs-v1.json
-│   │   │   │   ├── jobs-v2.json
-│   │   │   │   └── sources-v1.json
-│   │   │   ├── research/
-│   │   │   │   ├── sources-2026-10-19.json
-│   │   │   │   ├── sources-2026-10-28-batch2.json
-│   │   │   │   ├── sources-2026-10-28-batch3.json
-│   │   │   │   ├── sources-2026-10-28-batch4.json
-│   │   │   │   ├── sources-2026-10-28-batch5.json
-│   │   │   │   ├── sources-2026-10-28-multiplatform.json
-│   │   │   │   └── sources-2026-10-28.json
 │   │   │   ├── review/
-│   │   │   │   ├── latest-role-mining/
-│   │   │   │   │   └── raw/
-│   │   │   │   │       ├── baidu-bytedance.json
-│   │   │   │   │       ├── jd-pdd-360.json
-│   │   │   │   │       ├── manifest.json
-│   │   │   │   │       ├── meituan-kuaishou.json
-│   │   │   │   │       ├── redbook-bilibili.json
-│   │   │   │   │       ├── tencent-netease.json
-│   │   │   │   │       ├── university-game-hardware.json
-│   │   │   │   │       └── xiaomi-huawei-alibaba.json
-│   │   │   │   ├── public-interview-mining/
-│   │   │   │   │   ├── public-interview-candidates.csv
-│   │   │   │   │   └── public-interview-sources.csv
-│   │   │   │   ├── job-classification.csv
-│   │   │   │   └── role-taxonomy-v2.json
+│   │   │   │   └── role-taxonomy-v3.json
 │   │   │   ├── README.md
 │   │   │   ├── categories.json
 │   │   │   ├── frontend-report-reference.json

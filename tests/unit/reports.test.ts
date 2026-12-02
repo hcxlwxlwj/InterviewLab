@@ -54,7 +54,7 @@ const snapshot: InterviewSnapshot = {
 };
 function fixture() {
   const state = newInterviewState('synthetic', {
-    job: 'frontend',
+    job: 'web-frontend',
     career_stage: 'internship',
     interview_type: 'project_deep_dive',
     difficulty: '基础',
@@ -329,11 +329,11 @@ test('dimension scores reject unrelated evidence, duplicates and unobserved dime
   assert.throws(() => assertSummary(summary, [evaluation]));
 });
 
-test('frontend report references cover catalog questions without guessing unknown topics', async () => {
+test('retired professional reference stays out of v3 catalog questions', async () => {
   const { structuredInterviewKnowledge } = await import(
     '../../code/backend/src/modules/interviews/agent/knowledge/index'
   );
-  const { withFrontendReportReference } = await import(
+  const { withReportReference } = await import(
     '../../code/backend/src/modules/interviews/frontend-reference'
   );
   const state = fixture().state;
@@ -342,24 +342,20 @@ test('frontend report references cover catalog questions without guessing unknow
     interview_type: 'technical_qa',
   });
   const mainQuestions = knowledge.questions.filter((question) =>
-    question.id.startsWith('frontend-q'),
+    question.id.startsWith('web-frontend-q'),
   );
-  assert.equal(mainQuestions.length, 8);
+  assert.equal(mainQuestions.length, 4);
+  assert.ok(knowledge.sources.every((source) => source.usage === 'reference_only'));
   for (const question of mainQuestions) {
-    assert.equal(question.report_reference?.version, 'frontend-report-reference-v1');
-    assert.equal(question.report_reference?.review_state, 'draft');
-    assert.ok(question.report_reference?.cards.length);
-    assert.ok(question.report_reference?.cards.every((c) => c.source_urls.length));
+    assert.equal(question.report_reference, undefined);
   }
-  const unknown = {
-    ...knowledge.questions[0],
-    topic: '未覆盖的专业主题',
-    report_reference: undefined,
-  };
-  assert.equal(withFrontendReportReference(unknown).report_reference, undefined);
+  assert.equal(
+    withReportReference({ ...knowledge.questions[0], topic: '未覆盖的专业主题' }).report_reference,
+    undefined,
+  );
 });
 
-test('report analysis sends frozen professional reference to the model', async () => {
+test('report analysis sends frozen template questions without a professional reference', async () => {
   const { createReportAnalysis } = await import(
     '../../code/backend/src/modules/reports/agent/core/tools'
   );
@@ -398,13 +394,11 @@ test('report analysis sends frozen professional reference to the model', async (
   });
   await analysis.evaluate(turn, { ...snapshot, knowledge }, new AbortController().signal, false);
   const input = received as {
-    observation_points: { report_reference?: { version: string } }[];
+    observation_points: { id: string; report_reference?: unknown }[];
     instructions: string;
   };
-  assert.equal(
-    input.observation_points[0].report_reference?.version,
-    'frontend-report-reference-v1',
-  );
+  assert.equal(input.observation_points[0].id, knowledge.questions[0].id);
+  assert.equal(input.observation_points[0].report_reference, undefined);
   assert.ok(input.instructions.includes('未经专家审核'));
 });
 

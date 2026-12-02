@@ -90,7 +90,7 @@ test('the full-screen report gate shows real stages, focused recovery and a zero
   const interview = {
     id: 'synthetic',
     job_title: '前端',
-    configuration: { duration_minutes: 10, job: 'frontend' },
+    configuration: { duration_minutes: 10, job: 'web-frontend' },
   } as Interview;
   const view = (value: InterviewReport | null) =>
     renderToStaticMarkup(

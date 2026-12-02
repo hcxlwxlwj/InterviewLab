@@ -49,7 +49,7 @@ const greeting: InterviewResponseAssessment = {
 
 function setup(type = 'technical_qa' as (typeof ACTIVE_INTERVIEW_TYPES)[number]) {
   const state = newInterviewState('synthetic-response', {
-    job: 'frontend',
+    job: 'web-frontend',
     career_stage: 'internship',
     interview_type: type,
     difficulty: '基础',
