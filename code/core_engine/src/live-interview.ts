@@ -20,6 +20,12 @@ export interface InterviewConfig {
   interviewer_style: '标准' | '友好' | '深入追问';
   interaction_mode: 'text_fallback' | 'realtime_voice' | 'realtime_video';
 }
+/** A restored setup or a new practice based on a historical text interview starts in voice. */
+export function configForNewInterview(config: InterviewConfig): InterviewConfig {
+  return config.interaction_mode === 'text_fallback'
+    ? { ...config, interaction_mode: 'realtime_voice' }
+    : config;
+}
 export interface InterviewKnowledge {
   agent_release?: KnowledgeRelease;
   content_version: string;
@@ -33,6 +39,10 @@ export interface InterviewKnowledgeProvider {
 /** Framework-free port for a replaceable published knowledge runtime. */
 export interface InterviewKnowledgeRuntime extends InterviewKnowledgeProvider {
   readonly enabled: boolean;
+  prepareContext?(
+    config: InterviewConfig,
+    knowledge: InterviewKnowledge,
+  ): Promise<InterviewRetrieval>;
   profiles(config: Pick<InterviewConfig, 'job' | 'career_stage'>): Promise<InterviewProfiles>;
   prefetch(
     config: InterviewConfig,
@@ -45,6 +55,7 @@ export interface InterviewKnowledgeRuntime extends InterviewKnowledgeProvider {
     memory: InterviewMemory | null,
     answer: string,
     signal: AbortSignal,
+    prepared?: InterviewRetrieval,
   ): Promise<InterviewRetrieval>;
 }
 export interface InterviewEvidence {
@@ -109,6 +120,8 @@ export interface Interview {
   started_at: string | null;
   ended_at: string | null;
   end_reason: string | null;
+  /** A committed closing statement, presented before opening the report. */
+  closing_message?: string | null;
   participation?: InterviewParticipation | null;
   job_title: string;
   plan: string[];
@@ -168,7 +181,20 @@ export interface ReportRequest {
   version: number;
   scope?: 'missing' | 'summary' | 'advice';
 }
+export interface SpeechExpressionObservation {
+  kind: 'filler' | 'connector' | 'restart' | 'wording';
+  label: string;
+  count: number;
+  answer_count: number;
+  clustered_count?: number;
+  example: InterviewEvidence;
+  suggestion?: string;
+}
 export interface InterviewReport {
+  speech_expression?: { voice_answers: number; observations: SpeechExpressionObservation[] };
+
+  delivery_feedback?: import('./delivery-feedback').DeliveryFeedback;
+  voice_analysis?: import('./voice-analysis').VoiceAnalysisReport;
   feedback_observations?: import('./feedback-template').FeedbackObservation[];
   advice_task_id?: string;
   advice_status?: 'pending' | 'ready' | 'failed';
@@ -209,7 +235,7 @@ export interface InterviewReport {
     rubric_version: string;
     schema_version: string;
     scoring_rubric_version?: string;
-    input_mode: 'text_fallback';
+    input_mode: 'text_fallback' | 'voice' | 'mixed';
   };
   scoring_status: 'uncalibrated' | 'experimental';
   overall_score: number | null;
@@ -282,7 +308,9 @@ export function canSuggestInterviewFinish(interview: Interview): boolean {
   );
 }
 export const INTERVIEW_DURATIONS = [10, 20, 30] as const;
-export function interviewDurationMinutes(interview: Pick<Interview, 'configuration' | 'extension_minutes'>): number {
+export function interviewDurationMinutes(
+  interview: Pick<Interview, 'configuration' | 'extension_minutes'>,
+): number {
   return interview.configuration.duration_minutes + (interview.extension_minutes ?? 0);
 }
 export function mainQuestionLimit(durationMinutes = 10): number {

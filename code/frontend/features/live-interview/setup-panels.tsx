@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { JobTemplate } from '@interviewlab/core';
-import { Camera, CameraOff, Check, Mic, MicOff } from 'lucide-react';
+import { Camera, CameraOff, Check, Mic } from 'lucide-react';
 import { Choices } from '../../components/interview-setup';
 import { ErrorNotice } from './common';
 import type { SetupConfiguration, SetupConfigurationOptions } from './setup-controller';
@@ -149,13 +149,12 @@ function SetupResume({ model }: { model: SetupConfiguration }) {
 }
 
 function SetupMediaPrivacy({ model }: { model: SetupConfiguration }) {
-  const voice = model.config.interaction_mode !== 'text_fallback';
   const video = model.config.interaction_mode === 'realtime_video';
   return (
     <div className="setup-media-status">
       <span>
-        {voice ? <Mic size={14} /> : <MicOff size={14} />}
-        {voice ? '准备时授权麦克风' : '麦克风未采集'}
+        <Mic size={14} />
+        准备时授权麦克风
       </span>
       <span>
         {video ? <Camera size={14} /> : <CameraOff size={14} />}
@@ -177,7 +176,6 @@ function SetupInteraction({ model }: { model: SetupConfiguration }) {
         name="interaction-mode"
         value={model.config.interaction_mode}
         options={[
-          { value: 'text_fallback', label: '文字作答' },
           { value: 'realtime_voice', label: '语音面试' },
           { value: 'realtime_video', label: '视频面试' },
         ]}
@@ -187,13 +185,11 @@ function SetupInteraction({ model }: { model: SetupConfiguration }) {
       <SetupMediaPrivacy model={model} />
       {model.config.interaction_mode === 'realtime_video' && (
         <p className="field-help">
-          开始时申请麦克风和摄像头权限，屏幕共享需手动开启。画面不上传、不录像。
+          开始时申请麦克风和摄像头权限，屏幕共享需手动开启。摄像头默认仅本机预览，在视频房间同意画面分析后才上传低频截图；不录像，共享画面不上传。
         </p>
       )}
       {model.config.interaction_mode === 'realtime_voice' && (
-        <p className="field-help">
-          点击开启模拟面试后授权麦克风，设备和面试准备完成后自动进入语音对话，也可以随时切回文字。
-        </p>
+        <p className="field-help">麦克风不可用时，可以改用打字。</p>
       )}
     </SetupPanel>
   );

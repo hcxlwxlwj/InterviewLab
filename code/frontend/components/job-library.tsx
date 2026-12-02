@@ -50,7 +50,6 @@ export function JobLibrary() {
           <div className="container jobs-banner-inner">
             <div>
               <h1>岗位库</h1>
-              <p>选一个方向，把准备做得更具体。</p>
             </div>
             <div className="jobs-search-controls">
               <label className="search-box">
@@ -126,7 +125,6 @@ export function JobLibrary() {
             </div>
             {showingDirections ? (
               <>
-                <p className="muted">先选一个方向，再查看具体的岗位模板。</p>
                 <ErrorNotice
                   message={categories.error}
                   retry={() => void categories.refresh()}
@@ -162,9 +160,6 @@ export function JobLibrary() {
                   retry={() => void categories.refresh()}
                 />
                 {!resource.value && !resource.error && <Loading />}
-                <p className="muted">
-                  点击岗位旁的收藏按钮，可在个人中心的目标岗位中集中查看。
-                </p>
                 <div className="catalog-rows">
                   {jobs.map((j) => (
                     <article className="catalog-job" key={j.id}>
@@ -210,9 +205,6 @@ export function JobLibrary() {
                     </Button>
                   )}
                 </div>
-                <p className="catalog-note">
-                  通用参考模板，面向实习与校招整理。企业实际要求请核对原招聘信息。
-                </p>
               </>
             )}
           </div>
@@ -312,7 +304,7 @@ export function JobDetail({ job, sources }: { job: JobTemplate; sources: Content
             <section id="job-questions" className="library-panel">
               <div className="section-title-row">
                 <h2>典型问题</h2>
-                <span className="badge badge-mint">平台整理 · 8 题</span>
+                <span className="badge badge-mint">{job.questions.length} 题</span>
               </div>
               <div className="knowledge-questions">
                 {job.questions.map((q, i) => (
@@ -341,7 +333,7 @@ export function JobDetail({ job, sources }: { job: JobTemplate; sources: Content
             </section>
             {sources.length ? (
               <section id="job-sources" className="library-panel source-list">
-                <h2>资料来源与版本</h2>
+                <h2>资料来源</h2>
                 {sources.map((s) => (
                   <div key={s.id}>
                     <a href={s.url} target="_blank" rel="noreferrer" className="text-link">

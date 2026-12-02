@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Interview, InterviewPreview } from '@interviewlab/core';
-import { interviewPresentation } from '../../code/frontend/features/live-interview/interview-presentation';
+import type { Interview, InterviewPreview, InterviewTurn } from '@interviewlab/core';
+import {
+  interviewPresentation,
+  answerReceipt,
+  answerWasSaved,
+  clearSubmittedDraft,
+} from '../../code/frontend/features/live-interview/interview-presentation';
 
 const view = () =>
   ({
@@ -26,7 +31,7 @@ test('running presentation preserves turn labels, saved answers and the selected
   const result = interviewPresentation(state, Date.parse(state.started_at!) + 30 * 60000, null);
   assert.equal(result.typeLabel, '专业面');
   assert.equal(result.current?.label, '专业交流');
-  assert.equal(result.seconds, 22 * 60);
+  assert.equal(result.seconds, 25 * 60);
   assert.equal(result.interviewerStatus, '等待你的回答');
   assert.equal(result.saveLabel, '提交后保存');
   assert.equal(JSON.stringify(state), before);
@@ -37,7 +42,7 @@ test('an extension raises the displayed hard-deadline ceiling without mutating t
   state.extension_minutes = 5;
   const before = JSON.stringify(state);
   const result = interviewPresentation(state, Date.parse(state.started_at!) + 30 * 60000, null);
-  assert.equal(result.seconds, 27 * 60);
+  assert.equal(result.seconds, 30 * 60);
   assert.equal(JSON.stringify(state), before);
 });
 
@@ -65,4 +70,67 @@ test('ended and retry sessions keep frozen elapsed time and explicit end notices
   assert.equal(result.current?.id, 'participation-ended');
   assert.equal(result.typeLabel, '单题重练');
   assert.equal(result.saveLabel, '回答已保存');
+});
+
+test('submitted answers acknowledge the entire answer and its exact revision', () => {
+  const turn = {
+    id: 'turn',
+    answer_status: 'waiting',
+    answer_text: null,
+    revision: 0,
+  } as InterviewTurn;
+  const receipt = answerReceipt(turn, '  完整说明  ', 'answer');
+  const saved = {
+    turns: [
+      { ...turn, answer_status: 'answered' as const, revision: 1, answer_text: '  完整说明  ' },
+    ],
+  };
+  assert.equal(answerWasSaved(saved, receipt), true);
+  assert.equal(answerWasSaved({ turns: [{ ...saved.turns[0], revision: 4 }] }, receipt), false);
+  assert.equal(
+    answerWasSaved({ turns: [{ ...saved.turns[0], id: 'other-turn' }] }, receipt),
+    false,
+  );
+  assert.equal(
+    answerWasSaved({ turns: [{ ...saved.turns[0], answer_text: '另一份完整说明' }] }, receipt),
+    false,
+  );
+});
+
+test('finishing submits only the pending first answer and never combines it with earlier answer text', () => {
+  const turn = {
+    id: 'turn',
+    answer_status: 'waiting',
+    answer_text: null,
+    revision: 0,
+  } as InterviewTurn;
+  const receipt = answerReceipt(turn, ' 最后回答 ', 'finish');
+  assert.deepEqual(receipt, {
+    turnId: 'turn',
+    revision: 1,
+    text: '最后回答',
+    draft: ' 最后回答 ',
+  });
+  const waiting = { ...turn, answer_status: 'waiting' as const, answer_text: null, revision: 0 };
+  assert.equal(answerReceipt(waiting, ' 首次回答 ', 'answer').text, ' 首次回答 ');
+  assert.equal(answerReceipt(waiting, ' 最后回答 ', 'finish').text, '最后回答');
+});
+
+test('a confirmed submission clears only its original local draft and never a newer draft or another question', () => {
+  const receipt = {
+    ...answerReceipt(
+      { id: 'turn', answer_status: 'waiting', revision: 0 } as InterviewTurn,
+      '原草稿',
+      'answer',
+    ),
+    key: 'current-key',
+  };
+  assert.deepEqual(clearSubmittedDraft({ key: 'current-key', text: '原草稿' }, receipt), {
+    key: 'current-key',
+    text: '',
+  });
+  const newer = { key: 'current-key', text: '原草稿\n新补充' };
+  assert.equal(clearSubmittedDraft(newer, receipt), newer);
+  const other = { key: 'another-key', text: '原草稿' };
+  assert.equal(clearSubmittedDraft(other, receipt), other);
 });

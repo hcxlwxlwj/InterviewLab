@@ -173,22 +173,38 @@ export function questionScores(
       ];
     });
 }
+/** Two independently scored topics illustrate the range without changing any topic's weight. */
+export function dimensionExamples(
+  questions: QuestionScore[],
+  dimension: FeedbackAssessment['dimension'],
+) {
+  const examples = questions
+    .flatMap((q) => {
+      const a = q.assessments.find((v) => v.dimension === dimension);
+      const ref = a?.evidence_refs[0];
+      return a && ref
+        ? [{ group: q.main_question_index, score: a.score, finding: a.text, ref }]
+        : [];
+    })
+    .sort((a, b) => a.score - b.score || a.group - b.group);
+  if (examples.length < 2) return examples;
+  return [examples[0], examples[examples.length - 1]].sort((a, b) => a.group - b.group);
+}
 export function aggregateQuestionAssessments(questions: QuestionScore[]): FeedbackAssessment[] {
   if (!questions.length) return [];
   return FEEDBACK_DIMENSIONS.flatMap((d) => {
     const values = questions.flatMap((q) => q.assessments.filter((a) => a.dimension === d.key));
     if (!values.length) return [];
     if (values.length === 1) return values;
+    const examples = dimensionExamples(questions, d.key);
     return [
       {
         dimension: d.key,
         score: values.reduce((sum, a) => sum + a.score, 0) / values.length,
-        text: `按 ${values.length} 道已考察本维度的主问题等权平均；${d.short}评价本场回答展示。`,
-        evidence_refs: [
-          ...new Map(
-            values.flatMap((a) => a.evidence_refs).map((r) => [JSON.stringify(r), r]),
-          ).values(),
-        ].slice(0, 2),
+        text: examples.length
+          ? examples.map((e) => `第${e.group}题，${e.finding.slice(0, 160)}`).join('。')
+          : `本场回答未体现${d.short}。`,
+        evidence_refs: examples.map((e) => e.ref),
       },
     ];
   });

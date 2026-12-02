@@ -1,4 +1,6 @@
 'use client';
+import { DeliveryFeedbackPanel } from './report-delivery';
+import { VoiceAnalysisPanel } from './report-voice';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
@@ -14,8 +16,10 @@ import { Button } from '../../components/ui/button';
 import { IndicatorRatings } from './report-standard';
 import { QuestionScorecard, PracticeHistory } from './question-scores';
 import { ReviewConversationTurn } from './review-conversation';
+import { SpeechExpression } from './speech-expression';
 import { reviewAdvice } from './review-advice';
-import { isReportPending } from './report-progress';
+import { Generating, isReportPending } from './report-progress';
+import { ReportBackLink, ReportNavigation } from './report-navigation';
 
 export type StartReportPractice = (
   interviewId: string,
@@ -102,7 +106,9 @@ export function PracticeResult({
         <section className="review-saved-answer">
           <h3>本次回答</h3>
           {interview.turns.map((turn) => (
-            <p key={turn.id}>{turn.answer_text}</p>
+            <p id={`turn-${turn.id}`} key={turn.id}>
+              {turn.answer_text}
+            </p>
           ))}
         </section>
         <button
@@ -120,6 +126,18 @@ export function PracticeResult({
         </button>
         {notice}
       </section>
+      {report.speech_expression && (
+        <SpeechExpression
+          data={report.speech_expression}
+          turns={interview.turns}
+          onSelect={(id) =>
+            document.getElementById(`turn-${id}`)?.scrollIntoView({ block: 'center' })
+          }
+        />
+      )}
+
+      <DeliveryFeedbackPanel feedback={report.delivery_feedback} interview={interview} />
+      <VoiceAnalysisPanel analysis={report.voice_analysis} interview={interview} />
       <section className="panel">
         <PracticeHistory
           report={report}
@@ -153,26 +171,22 @@ function TurnEvaluation({
 }
 
 function MissingTurnEvaluation({ turnId, report }: { turnId: string; report: InterviewReport }) {
-  return (
-    <p>
-      {isReportPending(report)
-        ? '本题分析正在生成。'
-        : report.missing_turn_ids.includes(turnId)
-          ? '本题分析生成失败，原回答已保留。'
-          : '本题分析尚未完成。'}
-    </p>
-  );
+  if (report.missing_turn_ids.includes(turnId)) return <p>本题分析生成失败，原回答已保留。</p>;
+  if (isReportPending(report)) return <Generating>本题分析正在生成。</Generating>;
+  return <p>本题分析尚未完成。</p>;
 }
 
 export function PracticeReportTurn({
   id,
   turn,
+  retryMissing,
   report,
   busy,
   startPractice,
 }: {
   id: string;
   turn: InterviewTurn;
+  retryMissing?: () => void;
   report: InterviewReport;
   busy: boolean;
   startPractice: StartReportPractice;
@@ -199,6 +213,15 @@ export function PracticeReportTurn({
       ) : (
         <MissingTurnEvaluation turnId={turn.id} report={report} />
       )}
+      {retryMissing && report.missing_turn_ids.includes(turn.id) && (
+        <button
+          className="live-button secondary"
+          disabled={busy || isReportPending(report)}
+          onClick={retryMissing}
+        >
+          重试缺失的逐题分析
+        </button>
+      )}
       {(turn.follow_up_index === 0 || isScoredTurn) && (
         <button
           className="live-button secondary"
@@ -220,6 +243,7 @@ export function PracticeReportTurn({
 
 export function PracticeReportPage({
   id,
+  retryMissing,
   interview,
   report,
   busy,
@@ -234,18 +258,17 @@ export function PracticeReportPage({
   startPractice: StartReportPractice;
   onSelect: (turnId: string) => void;
   notice: ReactNode;
+  retryMissing?: () => void;
 }) {
   return (
     <section className="report-practice-page">
+      <ReportBackLink />
       <div className="report-dialog-heading">
         <div>
           <h1>逐题复盘与重练</h1>
-          <p>回看这场对话，展开每题分析，再选择需要练习的地方。</p>
         </div>
-        <Link className="live-button secondary" href={`/reports/${id}`}>
-          面试报告
-        </Link>
       </div>
+      <ReportNavigation id={id} current="practice" />
       {notice}
       {isReportPending(report) && (
         <p className="notice" role="status">
@@ -267,6 +290,7 @@ export function PracticeReportPage({
             {interview.turns.map((turn) => (
               <PracticeReportTurn
                 key={turn.id}
+                retryMissing={retryMissing}
                 id={id}
                 turn={turn}
                 report={report}

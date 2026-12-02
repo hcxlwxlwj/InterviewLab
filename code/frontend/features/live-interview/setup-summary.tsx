@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react';
-import { ArrowRight, Keyboard, Mic } from 'lucide-react';
+import { ArrowRight, Mic } from 'lucide-react';
 import { LIVE_TYPE_LABELS } from '@interviewlab/core';
 import { Button } from '../../components/ui/button';
 import type { SetupConfiguration } from './setup-controller';
 
 function SetupAnswerMode({ model }: { model: SetupConfiguration }) {
   const mode = model.config.interaction_mode;
-  const label =
-    mode === 'realtime_video' ? '视频面试' : mode === 'realtime_voice' ? '语音面试' : '文字作答';
+  const label = mode === 'realtime_video' ? '视频面试' : '语音面试';
   return (
     <>
-      {mode !== 'text_fallback' ? <Mic size={13} /> : <Keyboard size={13} />}
+      <Mic size={13} />
       {label}
     </>
   );
@@ -49,7 +48,7 @@ export function SetupSummary({ model }: { model: SetupConfiguration }) {
       <h2>这一次，练习什么</h2>
       <SetupSummaryRows model={model} />
       <p className="notice">
-        回答会发送至 AI 模型。请勿填写联系方式等敏感信息；面试官会根据你的陈述继续提问。
+        回答会发送至 AI 模型。请勿填写联系方式等敏感信息。
       </p>
       <p className="field-help">准备和设备检查期间不计时，就绪后自动进入面试。</p>
       <Button type="submit" disabled={!model.canStart}>

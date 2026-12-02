@@ -2,17 +2,22 @@
 import Link from 'next/link';
 import { useCallback, useEffect } from 'react';
 import { FileText } from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import type { Interview, InterviewReport } from '@interviewlab/core';
 import { Button } from '../../components/ui/button';
 import { Breadcrumb, Footer, Header, Loading } from '../../components/shared';
 import { ApiClientError } from '../../lib/api/http';
 import { interviewsApi } from '../../lib/api/interviews';
 import { CommandNotice, ErrorNotice, SessionGate, useLiveCommand, useLiveResource } from './common';
-import { ReportProgress, isReportPending, reportDisplayState } from './report-progress';
+import { isReportPending, reportDisplayState, useReportWaiting } from './report-progress';
 import { AnalysisWaiting } from './analysis';
 import { ReportOverview } from './report-overview';
-import { PracticeReportPage, PracticeResult, type StartReportPractice } from './report-practice';
+import { ReviewConversationTurn } from './review-conversation';
+import {
+  PracticeReportPage,
+  PracticeResult,
+  type StartReportPractice,
+} from './report-practice';
 
 function revealAnswer(turnId: string) {
   const target = document.getElementById(`turn-${turnId}`);
@@ -47,9 +52,19 @@ function useReportResource(id: string) {
     },
     [id],
   );
-  return useLiveResource(load, (value) => Boolean(value.report && isReportPending(value.report)), {
-    retryReadErrors: true,
-  });
+  return useLiveResource(
+    load,
+    (value) =>
+      Boolean(
+        value.report &&
+          (isReportPending(value.report) ||
+            value.report.voice_analysis?.pending ||
+            value.report.delivery_feedback?.pending),
+      ),
+    {
+      retryReadErrors: true,
+    },
+  );
 }
 
 function usePracticeAnchor(practice: boolean, data: ReturnType<typeof useReportResource>['value']) {
@@ -57,17 +72,7 @@ function usePracticeAnchor(practice: boolean, data: ReturnType<typeof useReportR
     if (!practice || !data) return;
     const hash = window.location.hash.slice(1);
     if (hash.startsWith('turn-')) revealAnswer(decodeURIComponent(hash.slice(5)));
-  }, [practice, data?.report?.version, Boolean(data)]);
-}
-
-function needsReportAnalysis(
-  interview: Interview,
-  report: InterviewReport | null,
-  partial: boolean,
-) {
-  if (!['completed', 'failed'].includes(interview.status)) return false;
-  const display = reportDisplayState(report);
-  return display === 'pending' || (!partial && !['ready', 'empty'].includes(display));
+  }, [practice, data?.interview.id]);
 }
 
 function useReportActions(id: string, resource: ReturnType<typeof useReportResource>) {
@@ -78,7 +83,7 @@ function useReportActions(id: string, resource: ReturnType<typeof useReportResou
     if (resource.value) resource.accept({ ...resource.value, report });
   };
   const version = resource.value?.report?.version ?? 1;
-  const requestReport = (scope?: 'missing' | 'summary') =>
+  const requestReport = (scope?: 'missing' | 'summary' | 'advice') =>
     command.run((key) => interviewsApi.retryReport(id, version, key, scope), acceptReport);
   const retryScore = () =>
     command.run((key) => interviewsApi.retryReport(id, version, key), refresh);
@@ -142,15 +147,21 @@ export function MissingReport({
           返回面试
         </Link>
       )}
+      {finalized &&
+        interview.turns.map((turn) => (
+          <ReviewConversationTurn key={turn.id} turn={turn}>
+            {null}
+          </ReviewConversationTurn>
+        ))}
     </section>
   );
 }
 
 function ReportBody({ id, practice = false }: { id: string; practice?: boolean }) {
-  const partialView = useSearchParams().get('view') === 'partial';
   const resource = useReportResource(id);
   const data = resource.value;
   usePracticeAnchor(practice, data);
+  const waiting = useReportWaiting(data?.interview ?? null, data?.report ?? null);
   const actions = useReportActions(id, resource);
   const { command, refresh, acceptReport, requestReport } = actions;
   if (!data)
@@ -162,7 +173,7 @@ function ReportBody({ id, practice = false }: { id: string; practice?: boolean }
     );
   const { interview, report } = data;
   const displayState = reportDisplayState(report);
-  if (needsReportAnalysis(interview, report, partialView)) {
+  if (waiting) {
     return (
       <AnalysisWaiting
         id={id}
@@ -175,7 +186,11 @@ function ReportBody({ id, practice = false }: { id: string; practice?: boolean }
       />
     );
   }
-  if (displayState === 'empty') return <EmptyReport interview={interview} />;
+  if (
+    displayState === 'empty' ||
+    (interview.ended_at && !interview.turns.some((t) => t.answer_status === 'answered'))
+  )
+    return <EmptyReport interview={interview} />;
   const notice = <CommandNotice command={command} refresh={refresh} />;
   if (!report)
     return (
@@ -231,30 +246,23 @@ function ReportResults({ id, practice, interview, report, resource, actions }: R
         startPractice={startPractice}
         onSelect={revealAnswer}
         notice={notice}
+        retryMissing={() => requestReport('missing')}
       />
     );
   return (
-    <ReportOverview
-      interview={interview}
-      report={report}
-      busy={command.blocked}
-      onRetrySummary={() => requestReport('summary')}
-      onSelect={revealAnswer}
-    >
-      <ErrorNotice message={resource.error} retry={refresh} />
-      {notice}
-      <ReportProgress
+    <>
+      <ReportOverview
+        interview={interview}
         report={report}
-        refreshing={resource.refreshing}
-        refresh={refresh}
         busy={command.blocked}
-        retry={() =>
-          requestReport(
-            report.missing_turn_ids.length || report.status === 'failed' ? 'missing' : 'summary',
-          )
-        }
-      />
-    </ReportOverview>
+        onRetrySummary={() => requestReport('summary')}
+        onRetryAdvice={() => requestReport('advice')}
+        onSelect={revealAnswer}
+      >
+        <ErrorNotice message={resource.error} retry={refresh} />
+        {notice}
+      </ReportOverview>
+    </>
   );
 }
 

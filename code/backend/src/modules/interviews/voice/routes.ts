@@ -1,3 +1,4 @@
+import { voiceAnalysisSchema } from './observations';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { VoiceCapabilities, VoiceClientEvent } from '@interviewlab/core';
@@ -21,6 +22,7 @@ const controlSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('hold'), enabled: z.boolean() }).strict(),
+  z.object({ type: z.literal('capture_state'), enabled: z.boolean() }).strict(),
   z
     .object({
       type: z.literal('playback'),
@@ -38,15 +40,20 @@ export function registerVoiceRoutes(
 ) {
   const { config } = options;
   const provider = options.provider ?? createVolcengineVoice(config);
-  const sessions = new Map<string, { close: () => void }>();
+  const sessions = new Map<string, { close: () => void; settled: () => Promise<void> }>();
+  const closingWrites = new Set<Promise<void>>();
   app.addHook('onClose', async () => {
-    for (const session of sessions.values()) session.close();
+    for (const session of sessions.values()) {
+      session.close();
+      await session.settled();
+    }
     sessions.clear();
+    await Promise.all(closingWrites);
   });
   const capabilities = (): VoiceCapabilities => ({
     available: config.VOICE_ENABLED && provider.available,
     reason: !config.VOICE_ENABLED
-      ? '实时语音尚未开启，请先配置火山引擎语音服务。'
+      ? '实时语音尚未开启，请先配置语音识别服务。'
       : !provider.available
         ? '语音服务尚未配置完整，请配置 ASR 和 TTS 密钥后重启后端。'
         : null,
@@ -55,6 +62,23 @@ export function registerVoiceRoutes(
     silence_ms: config.VOICE_SILENCE_MS,
   });
   const params = z.object({ id: z.uuid() });
+  app.get<{ Params: { id: string } }>(
+    '/interviews/:id/voice-analysis',
+    {
+      schema: {
+        tags: ['interviews'],
+        params,
+        response: {
+          200: voiceAnalysisSchema,
+          401: errorSchema,
+          404: errorSchema,
+          501: errorSchema,
+        },
+      },
+    },
+    async (request) =>
+      ready().readVoiceAnalysis(await context.requireIdentity(request), request.params.id),
+  );
   app.get<{ Params: { id: string } }>(
     '/interviews/:id/voice/capabilities',
     {
@@ -147,6 +171,9 @@ export function registerVoiceRoutes(
       });
       socket.on('close', () => {
         session.close();
+        const writes = session.statisticsSettled();
+        closingWrites.add(writes);
+        void writes.finally(() => closingWrites.delete(writes));
         if (sessions.get(key)?.close === close) sessions.delete(key);
       });
       socket.on('error', () => session.close());
@@ -159,7 +186,7 @@ export function registerVoiceRoutes(
           if (socket.readyState !== 1) return;
           key = `${principal.owner_id}:${request.params.id}`;
           sessions.get(key)?.close();
-          sessions.set(key, { close });
+          sessions.set(key, { close, settled: () => session.statisticsSettled() });
           await session.start();
         })
         .catch(() => {

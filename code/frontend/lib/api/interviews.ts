@@ -1,8 +1,13 @@
 import type {
   Interview,
+  InterviewActivity,
   InterviewProfiles,
   InterviewConfig,
   InterviewReport,
+  DeliveryFeedback,
+  VideoAnalysisReport,
+  VideoFrameInput,
+  VideoFrameAnalysis,
   ReportRequest,
   InterviewComparison,
   JobTemplate,
@@ -31,6 +36,13 @@ export const interviewsApi = {
     apiRequest<PageResult<Interview>>(`/interviews${query}`, { signal }),
   read: (id: string, signal?: AbortSignal) =>
     apiRequest<Interview>(`/interviews/${id}`, { signal }),
+  activity: (id: string, body: InterviewActivity, signal?: AbortSignal) =>
+    apiRequest<void>(`/interviews/${id}/activity`, {
+      method: 'POST',
+      body,
+      signal,
+      timeoutMs: 4000,
+    }),
   create: (configuration: InterviewConfig, key: string) =>
     apiRequest<Interview>('/interviews', {
       method: 'POST',
@@ -49,6 +61,18 @@ export const interviewsApi = {
       body: { version },
       idempotencyKey: key,
     }),
+  videoAnalysis: (id: string, signal?: AbortSignal) =>
+    apiRequest<VideoAnalysisReport>(`/interviews/${id}/video-analysis`, { signal }),
+  analyzeVideoFrame: (id: string, input: VideoFrameInput, signal?: AbortSignal) =>
+    apiRequest<VideoFrameAnalysis>(`/interviews/${id}/video-analysis/frames`, {
+      method: 'POST',
+      body: input,
+      idempotencyKey: input.sample_id,
+      signal,
+      timeoutMs: 60000,
+    }),
+  deliveryFeedback: (id: string, signal?: AbortSignal) =>
+    apiRequest<DeliveryFeedback>(`/interviews/${id}/delivery-feedback`, { signal }),
   report: (id: string, signal?: AbortSignal) =>
     apiRequest<InterviewReport>(`/interviews/${id}/report`, { signal }),
   retryReport: (

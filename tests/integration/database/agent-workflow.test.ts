@@ -38,7 +38,7 @@ const configuration: InterviewConfig = {
   difficulty: '基础',
   duration_minutes: 10,
   interviewer_style: '标准',
-  interaction_mode: 'text_fallback',
+  interaction_mode: 'realtime_voice',
 };
 const materialInput = {
   kind: 'resume' as const,
@@ -104,8 +104,8 @@ after(async () => {
   await db.close();
 });
 
-test('three modes wait for versioned resume analysis and preparation without starting timers, then share the same start gate', async () => {
-  for (const mode of ['text_fallback', 'realtime_voice', 'realtime_video'] as const) {
+test('voice and video wait for versioned resume analysis and preparation without starting timers, then share the same start gate', async () => {
+  for (const mode of ['realtime_voice', 'realtime_video'] as const) {
     const rt = runtime(),
       m = await rt.materials.save(identity.owner_id, materialInput);
     const cfg = {

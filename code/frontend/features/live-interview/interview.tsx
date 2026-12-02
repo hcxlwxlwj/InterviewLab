@@ -13,11 +13,20 @@ import { Button } from '../../components/ui/button';
 import { useInterviewFlow } from './flow-provider';
 import { PreparationScreen } from './preparation';
 import { TransitionScreen } from './transition-screen';
-import { VoiceControls } from './voice/controls';
+import { VoiceControls, VoiceDraftRecovery } from './voice/controls';
 import { VideoInterviewWorkspace } from '../video-interview/room';
 import { useQuestionPresentation } from './use-question-presentation';
-import { interviewPresentation } from './interview-presentation';
+import {
+  interviewPresentation,
+  answerReceipt,
+  answerWasSaved,
+  clearSubmittedDraft,
+  type AnswerReceipt,
+} from './interview-presentation';
 import { InterviewProgressNotice, InterviewGenerationNotice } from './interview-notices';
+import { interviewActivityStage } from './interview-activity';
+import { useInterviewActivity } from './use-interview-activity';
+import { useClosingPresentation } from './use-closing-presentation';
 
 function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: boolean }) {
   const flow = useInterviewFlow();
@@ -29,7 +38,13 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
     load,
     (v) =>
       v.generation_status === 'pending' ||
-      ['pending', 'waiting_material'].includes(v.preparation?.status ?? ''),
+      ['pending', 'waiting_material'].includes(v.preparation?.status ?? '') ||
+      Boolean(
+        ['in_progress', 'paused'].includes(v.status) &&
+          v.target_at &&
+          Date.now() >= Date.parse(v.target_at) - 30000,
+      ),
+    { retryReadErrors: true },
   );
   const stream = useInterviewStream(id, resource.value, resource.accept, resource.refresh);
   const command = useLiveCommand(() => void resource.refresh());
@@ -38,7 +53,6 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
   const [finish, setFinish] = useState(false);
   const restoreVoice = useRef<(() => void) | null>(null);
   const [now, setNow] = useState(Date.now());
-  const deadlineChecked = useRef(false);
   const v = resource.value;
   const presentation = useQuestionPresentation(v);
   const turn = v?.turns.at(-1);
@@ -59,51 +73,30 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [v?.started_at, terminal]);
-  useEffect(() => {
-    if (
-      v?.deadline_at &&
-      now >= Date.parse(v.deadline_at) &&
-      !terminal &&
-      !deadlineChecked.current
-    ) {
-      deadlineChecked.current = true;
-      void resource.refresh();
-    }
-  }, [now, v?.deadline_at, terminal, resource.refresh]);
-  function setText(text: string) {
-    setDraft({ key: draftKey, text });
+  function setText(text: string, turnId = turn?.id) {
+    const key = userId && turnId ? `interviewlab:live:${userId}:${id}:${turnId}` : draftKey;
+    if (turnId === turn?.id) setDraft({ key, text });
     try {
-      sessionStorage.setItem(draftKey, text);
+      sessionStorage.setItem(key, text);
     } catch {
       setStorageError('草稿仅保留在当前页面，刷新可能丢失。');
     }
   }
   const text = draft.key === draftKey ? draft.text : '';
-  function accepted(result: Interview, submitted?: { turnId: string; text: string; key: string }) {
-    if (
-      submitted &&
-      result.turns.some(
-        (t) =>
-          t.id === submitted.turnId &&
-          t.answer_status === 'answered' &&
-          t.answer_text === submitted.text,
-      )
-    ) {
+  function accepted(result: Interview, submitted?: AnswerReceipt & { key: string }) {
+    if (submitted && answerWasSaved(result, submitted)) {
       try {
-        sessionStorage.removeItem(submitted.key);
+        if (sessionStorage.getItem(submitted.key) === submitted.draft)
+          sessionStorage.removeItem(submitted.key);
       } catch {}
-      setDraft({ key: submitted.key, text: '' });
+      setDraft((current) => clearSubmittedDraft(current, submitted));
     }
     resource.accept(result);
     setNow(Date.now());
     restoreVoice.current = null;
     setFinish(false);
   }
-  function act(
-    action: string,
-    body: object,
-    submitted?: { turnId: string; text: string; key: string },
-  ) {
+  function act(action: string, body: object, submitted?: AnswerReceipt & { key: string }) {
     const input = { version: v!.version, ...body };
     command.run(
       (key) => interviewsApi.command(id, action, input, key),
@@ -111,6 +104,18 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
     );
   }
   const voice = flow.voice;
+  const activityStage = interviewActivityStage(v, text, voice);
+  useInterviewActivity(v, activityStage);
+  function openAnalysis() {
+    flow.release();
+    router.replace(`/interview/${id}/analysis`);
+  }
+  useClosingPresentation(
+    id,
+    Boolean(terminal && !text.trim() && !voice.supplements.length),
+    voice,
+    openAnalysis,
+  );
   function changeFinish(open: boolean) {
     if (open) restoreVoice.current = voice.suspend();
     else {
@@ -126,14 +131,12 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
   useEffect(() => {
     if (!v) return;
     if (flow.view !== v) flow.accept(v);
-    if (terminal) {
-      flow.release();
-      router.replace(`/interview/${id}/analysis`);
-    } else if (
-      v.status === 'ready' ||
-      (v.status === 'in_progress' &&
-        v.configuration.interaction_mode !== 'text_fallback' &&
-        flow.phase === 'idle')
+    if (
+      !terminal &&
+      (v.status === 'ready' ||
+        (v.status === 'in_progress' &&
+          v.configuration.interaction_mode !== 'text_fallback' &&
+          flow.phase === 'idle'))
     )
       router.replace(`/interview/${id}/prepare`);
   }, [v?.id, v?.version, v?.status]);
@@ -154,48 +157,48 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
     return (
       <TransitionScreen
         kind="analysis"
-        title="恭喜你完成面试"
-        description="回答已保存，正在为你准备复盘。"
+        title="本次面试已结束"
+        description={v.closing_message || '感谢你的参与，接下来会根据已保存的回答整理复盘。'}
         steps={[
           { label: '保存回答', state: 'done' },
-          { label: '读取分析进度', state: 'active' },
+          { label: voice.playing ? '面试官正在结束交流' : '即将进入复盘', state: 'active' },
         ]}
-      />
+      >
+        {text.trim() && (
+          <div role="status">
+            <p>以下草稿尚未提交，可选中复制保存：</p>
+            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text}</p>
+          </div>
+        )}
+        <VoiceDraftRecovery voice={voice} />
+        <Button onClick={openAnalysis}>查看复盘</Button>
+      </TransitionScreen>
     );
   const waiting = turn?.answer_status === 'waiting';
-  const continuation =
-    turn?.answer_status === 'answered' &&
-    ['idle', 'failed'].includes(v.generation_status) &&
-    v.status === 'in_progress';
   const canAnswer =
-    (waiting || continuation) &&
-    v.status === 'in_progress' &&
-    v.generation_status !== 'pending' &&
-    !command.blocked;
+    waiting && v.status === 'in_progress' && v.generation_status !== 'pending' && !command.blocked;
   const targetReached = v.target_at && now >= Date.parse(v.target_at);
   const workspace = interviewPresentation(v, now, stream.preview);
   const submit = () => {
+    if (!canAnswer) return;
     if (voice.active) {
       voice.commit();
       return;
     }
-    if (continuation)
-      act(
-        'voice/continue',
-        { turn_id: turn!.id, text },
-        {
-          turnId: turn!.id,
-          text: [turn!.answer_text, text].filter(Boolean).join('\n'),
-          key: draftKey,
-        },
-      );
-    else act(`turns/${turn!.id}/answer`, { text }, { turnId: turn!.id, text, key: draftKey });
+    act(
+      `turns/${turn!.id}/answer`,
+      { text },
+      { ...answerReceipt(turn!, text, 'answer'), key: draftKey },
+    );
   };
 
   return (
     <>
       <Workspace
         voice={voice}
+        analysisInterview={videoRoom ? v : undefined}
+        samplingSuspended={finish || command.blocked}
+        analysisConsent={flow.frameConsent}
         initialCamera={flow.camera}
         onCameraChange={flow.setCamera}
         jobTitle={v.job_title}
@@ -235,10 +238,8 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
             <CommandNotice command={command} refresh={() => void resource.refresh()} />
             <InterviewProgressNotice
               view={v}
-              continuation={Boolean(continuation)}
               targetReached={Boolean(targetReached)}
-              canContinue={!command.blocked && !voice.active}
-              onContinue={() => act('voice/continue', { turn_id: turn!.id, text: '' })}
+              activityStage={activityStage}
               canExtend={!command.blocked}
               onExtend={() => act('extend', {})}
               onFinish={() => changeFinish(true)}
@@ -279,7 +280,7 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
           }}
           title="确定提前结束面试？"
           description={
-            text.trim()
+            waiting && text.trim()
               ? '当前回答会一并提交，随后为你呈现本场分析报告。'
               : '结束后将为你呈现本场分析报告。'
           }
@@ -295,21 +296,24 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
             <Button
               disabled={command.blocked}
               onClick={() => {
-                const finalText = text.trim();
+                const finalText = waiting ? text.trim() : '';
                 act(
                   'finish',
                   {
                     reason: 'user_finished',
                     ...(finalText && turn
-                      ? { final_answer: { turn_id: turn.id, text: finalText } }
+                      ? {
+                          final_answer: {
+                            turn_id: turn.id,
+                            text: finalText,
+                            input_mode: voice.active ? 'voice' : 'text_fallback',
+                          },
+                        }
                       : {}),
                   },
                   finalText && turn
                     ? {
-                        turnId: turn.id,
-                        text: continuation
-                          ? [turn.answer_text, finalText].filter(Boolean).join('\n')
-                          : finalText,
+                        ...answerReceipt(turn, text, 'finish'),
                         key: draftKey,
                       }
                     : undefined,

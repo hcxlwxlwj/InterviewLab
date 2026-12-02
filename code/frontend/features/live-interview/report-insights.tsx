@@ -2,17 +2,21 @@
 
 import { ArrowUpRight, CheckCircle2, Sparkles, Target, Flag } from 'lucide-react';
 import { type InterviewReport } from '@interviewlab/core';
+import { Generating } from './report-progress';
 
 export function ReportInsights({
   report,
   onSelect,
+  onRetryAdvice,
+  busy,
 }: {
   report: InterviewReport;
+  onRetryAdvice?: () => void;
+  busy?: boolean;
   onSelect: (turnId: string) => void;
 }) {
   const summary = report.summary;
-  if (!summary) return null;
-  const actions = summary.feedback_template.action_plan;
+  const actions = summary?.feedback_template.action_plan ?? [];
   const steps = actions.length
     ? actions.map((a) => ({ action: a.action, acceptance: a.acceptance, turn: a.turn_id }))
     : [...new Set(report.next_steps ?? [])].filter(Boolean).map((text) => {
@@ -21,108 +25,131 @@ export function ReportInsights({
       });
   return (
     <div className="report-modules">
-      <section className="panel report-takeaway" aria-label="本场速览">
-        <div className="report-module-title">
-          <span className="report-module-icon">
-            <Sparkles size={28} />
-          </span>
-          <h2>本场速览</h2>
-        </div>
-        <div className="report-takeaway-bottom">
-          <div className="report-overall-evaluation">
-            <p className="report-takeaway-text">{summary.overview.text}</p>
-          </div>
-          <dl className="report-mini-stats">
-            <div>
-              <dt>优势亮点</dt>
-              <dd>
-                {summary.strengths.length}
-                <small>项</small>
-              </dd>
+      {summary && (
+        <>
+          <section className="panel report-takeaway" aria-label="本场速览">
+            <div className="report-module-title">
+              <span className="report-module-icon">
+                <Sparkles size={28} />
+              </span>
+              <h2>本场速览</h2>
             </div>
-            <div>
-              <dt>优先提升</dt>
-              <dd>
-                {summary.improvements.length}
-                <small>项</small>
-              </dd>
+            <div className="report-takeaway-bottom">
+              <div className="report-overall-evaluation">
+                <p className="report-takeaway-text">{summary.overview.text}</p>
+              </div>
+              <dl className="report-mini-stats">
+                <div>
+                  <dt>优势亮点</dt>
+                  <dd>
+                    {summary.strengths.length}
+                    <small>项</small>
+                  </dd>
+                </div>
+                <div>
+                  <dt>优先提升</dt>
+                  <dd>
+                    {summary.improvements.length}
+                    <small>项</small>
+                  </dd>
+                </div>
+                <div>
+                  <dt>已分析</dt>
+                  <dd>
+                    {report.analysis_progress?.completed ?? report.evaluations.length}
+                    <small>题</small>
+                  </dd>
+                </div>
+              </dl>
             </div>
-            <div>
-              <dt>已分析</dt>
-              <dd>
-                {report.analysis_progress?.completed ?? report.evaluations.length}
-                <small>题</small>
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </section>
+          </section>
 
-      <div className="report-insight-columns">
-        <section className="panel report-strengths" aria-label="优势亮点">
-          <div className="report-module-title">
-            <span className="report-module-icon">
-              <CheckCircle2 size={20} />
-            </span>
-            <div>
-              <h2>优势亮点</h2>
-              <p>保留这些有效的表达与做法</p>
-            </div>
+          <div className="report-insight-columns">
+            <section className="panel report-strengths" aria-label="优势亮点">
+              <div className="report-module-title">
+                <span className="report-module-icon">
+                  <CheckCircle2 size={20} />
+                </span>
+                <div>
+                  <h2>优势亮点</h2>
+                </div>
+              </div>
+              <div className="report-insight-list">
+                {summary.strengths.length ? (
+                  summary.strengths.map((item, i) => (
+                    <article className="report-insight-card" key={i}>
+                      <span className="report-insight-number">
+                        {String(i + 1).padStart(2, '0')}
+                      </span>
+                      <div>
+                        <p>{item.text}</p>
+                        {item.evidence_refs[0] && (
+                          <button
+                            className="report-insight-link"
+                            onClick={() => onSelect(item.evidence_refs[0].turn_id)}
+                          >
+                            看这道题
+                            <ArrowUpRight size={18} />
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  ))
+                ) : (
+                  <p className="report-empty-insight">本场暂无已确认的优势亮点。</p>
+                )}
+              </div>
+            </section>
+            <section className="panel report-improvements" aria-label="优先提升">
+              <div className="report-module-title">
+                <span className="report-module-icon">
+                  <Target size={20} />
+                </span>
+                <div>
+                  <h2>优先提升</h2>
+                </div>
+              </div>
+              <div className="report-insight-list">
+                {summary.improvements.length ? (
+                  summary.improvements.map((item, i) => (
+                    <article className="report-insight-card" key={`${item.turn_id}:${i}`}>
+                      <span className="report-insight-number">
+                        {String(i + 1).padStart(2, '0')}
+                      </span>
+                      <div>
+                        <p>{item.text}</p>
+                        <button
+                          className="report-insight-link"
+                          onClick={() => onSelect(item.turn_id)}
+                        >
+                          看这道题
+                          <ArrowUpRight size={15} />
+                        </button>
+                      </div>
+                    </article>
+                  ))
+                ) : (
+                  <p className="report-empty-insight">本场暂无已确认的优先改进项。</p>
+                )}
+              </div>
+            </section>
           </div>
-          <div className="report-insight-list">
-            {summary.strengths.length ? (
-              summary.strengths.map((item, i) => (
-                <article className="report-insight-card" key={i}>
-                  <span className="report-insight-number">{String(i + 1).padStart(2, '0')}</span>
-                  <div>
-                    <p>{item.text}</p>
-                    {item.evidence_refs[0] && (
-                      <button
-                        className="report-insight-link"
-                        onClick={() => onSelect(item.evidence_refs[0].turn_id)}
-                      >
-                        看这道题
-                        <ArrowUpRight size={18} />
-                      </button>
-                    )}
-                  </div>
-                </article>
-              ))
-            ) : (
-              <p className="report-empty-insight">本场暂无已确认的优势亮点。</p>
-            )}
-          </div>
+        </>
+      )}
+      {report.advice_status === 'failed' && (
+        <section className="panel">
+          <p>练习建议生成失败。</p>
+          {onRetryAdvice && (
+            <button className="live-button" disabled={busy} onClick={onRetryAdvice}>
+              重试练习建议
+            </button>
+          )}
         </section>
-        <section className="panel report-improvements" aria-label="优先提升">
-          <div className="report-module-title">
-            <span className="report-module-icon">
-              <Target size={20} />
-            </span>
-            <div>
-              <h2>优先提升</h2>
-              <p>从这些具体缺口开始练习</p>
-            </div>
-          </div>
-          <div className="report-insight-list">
-            {summary.improvements.length ? (
-              summary.improvements.map((item, i) => (
-                <article className="report-insight-card" key={`${item.turn_id}:${i}`}>
-                  <span className="report-insight-number">{String(i + 1).padStart(2, '0')}</span>
-                  <div>
-                    <p>{item.text}</p>
-                    <button className="report-insight-link" onClick={() => onSelect(item.turn_id)}>
-                      看这道题
-                      <ArrowUpRight size={15} />
-                    </button>
-                  </div>
-                </article>
-              ))
-            ) : (
-              <p className="report-empty-insight">本场暂无已确认的优先改进项。</p>
-            )}
-          </div>
-        </section>
-      </div>
+      )}
+      {(report.advice_status === 'pending' ||
+        (!report.advice_status && (report.analysis_progress?.pending ?? 0) > 0)) && (
+        <Generating>正在生成练习建议</Generating>
+      )}
       {!!steps.length && (
         <section className="panel report-practice-plan" aria-label="练习建议">
           <div className="report-module-title">

@@ -4,20 +4,38 @@ import type { Interview, VoiceCapabilities, VoiceServerEvent } from '@interviewl
 import { apiRequest } from '../../../lib/api/http';
 import { RealtimeVoiceClient } from './client';
 import type { PreparedVoiceDevices } from './devices';
+import { answerReceipt, answerWasSaved, type AnswerReceipt } from '../interview-presentation';
 
 export interface UnsubmittedVoiceSupplement {
   turn_id: string | null;
   question: string | null;
   text: string;
 }
+export function voiceSupplementWasSaved(
+  supplement: UnsubmittedVoiceSupplement,
+  view: Pick<Interview, 'turns'>,
+  receipt: AnswerReceipt,
+) {
+  return (
+    supplement.turn_id === receipt.turnId &&
+    supplement.text === receipt.draft &&
+    answerWasSaved(view, receipt)
+  );
+}
 export function routeVoiceTranscript(
   event: Extract<VoiceServerEvent, { type: 'transcript' }>,
   view: Pick<Interview, 'turns'> | null,
-  onDraft: (text: string) => void,
+  onDraft: (text: string, turnId?: string) => void,
   preserve: (supplement: UnsubmittedVoiceSupplement) => void,
 ) {
-  if (event.turn_id && event.turn_id === view?.turns.at(-1)?.id) {
-    onDraft(event.text);
+  const turn = view?.turns.find((entry) => entry.id === event.turn_id);
+  if (turn?.answer_status === 'answered' && turn.answer_text === event.text) return;
+  if (
+    event.turn_id &&
+    event.turn_id === view?.turns.at(-1)?.id &&
+    turn?.answer_status === 'waiting'
+  ) {
+    onDraft(event.text, event.turn_id);
   } else if (event.text.trim()) {
     preserve({
       turn_id: event.turn_id,
@@ -31,7 +49,7 @@ export function useInterviewVoice(options: {
   id: string;
   view: Interview | null;
   draft: string;
-  onDraft: (text: string) => void;
+  onDraft: (text: string, turnId?: string) => void;
   onView: (view: Interview) => void;
 }) {
   const latest = useRef(options);
@@ -51,8 +69,11 @@ export function useInterviewVoice(options: {
   const [active, setActive] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [closingPlayed, setClosingPlayed] = useState(false);
+  const closingStarted = useRef(false);
   const [thinking, setThinking] = useState(false);
   const [talking, setTalking] = useState(false);
+  const [inputAvailable, setInputAvailable] = useState(false);
   const [hold, setHold] = useState(false);
   const [error, setError] = useState('');
   const [muted, setMuted] = useState(false);
@@ -60,6 +81,8 @@ export function useInterviewVoice(options: {
   const [supplements, setSupplements] = useState<UnsubmittedVoiceSupplement[]>([]);
   useEffect(() => {
     setSupplements([]);
+    setClosingPlayed(false);
+    closingStarted.current = false;
   }, [options.id]);
   const modeInitialized = useRef('');
   useEffect(() => {
@@ -67,7 +90,20 @@ export function useInterviewVoice(options: {
     modeInitialized.current = options.view.id;
     setDisplay(options.view.configuration.interaction_mode === 'realtime_voice');
   }, [options.view]);
-  const pending = useRef<{ turn: string; text: string; expected: string } | null>(null);
+  const pending = useRef<AnswerReceipt | null>(null);
+  function acknowledgeSubmission(view: Interview) {
+    const submitted = pending.current;
+    if (!submitted || !answerWasSaved(view, submitted)) return;
+    if (view.turns.at(-1)?.id === submitted.turnId && latest.current.draft === submitted.draft)
+      latest.current.onDraft('', submitted.turnId);
+    setSupplements((current) =>
+      current.filter((entry) => !voiceSupplementWasSaved(entry, view, submitted)),
+    );
+    pending.current = null;
+  }
+  useEffect(() => {
+    if (options.view) acknowledgeSubmission(options.view);
+  }, [options.view]);
   useEffect(() => {
     if (!options.id) return;
     const effectId = options.id;
@@ -79,7 +115,7 @@ export function useInterviewVoice(options: {
         if (!controller.signal.aborted) setCapabilities(value);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError('无法检查语音服务，请确认后端连接正常。');
+        if (!controller.signal.aborted) setError('暂时无法连接语音服务，请重试。');
       });
     return () => {
       controller.abort();
@@ -100,12 +136,15 @@ export function useInterviewVoice(options: {
     setPlaying(false);
     setThinking(false);
     setTalking(false);
+    setInputAvailable(false);
     setHold(false);
     setMuted(false);
   }
   const status = options.view?.status;
   useEffect(() => {
-    if (status && !['ready', 'in_progress'].includes(status)) {
+    if (status === 'completed') {
+      client.current?.enterClosing();
+    } else if (status && !['ready', 'in_progress'].includes(status)) {
       stop();
     }
   }, [status]);
@@ -133,39 +172,31 @@ export function useInterviewVoice(options: {
           );
         }
         if (event.type === 'submitting') {
-          const turn = confirmedView.current?.turns.at(-1);
-          pending.current = {
-            turn: event.turn_id,
-            text: event.text,
-            expected:
-              turn?.answer_status === 'answered'
-                ? [turn.answer_text, event.text].filter(Boolean).join('\n')
-                : event.text,
-          };
+          const turn = confirmedView.current?.turns.find((entry) => entry.id === event.turn_id);
+          pending.current =
+            typeof event.expected_revision === 'number' && typeof event.expected_text === 'string'
+              ? {
+                  turnId: event.turn_id,
+                  revision: event.expected_revision,
+                  text: event.expected_text,
+                  draft: event.text,
+                }
+              : turn
+                ? answerReceipt(turn, event.text, 'answer')
+                : null;
           setThinking(true);
           setTalking(false);
         }
         if (event.type === 'interview') {
-          const submitted = pending.current;
-          const previousTurn = confirmedView.current?.turns.at(-1)?.id;
           // The next transcript can arrive before React renders this interview event.
           if (!confirmedView.current || event.interview.version >= confirmedView.current.version)
             confirmedView.current = event.interview;
+          if (event.interview.status === 'completed') connection.enterClosing();
           latest.current.onView(event.interview);
-          if (
-            submitted &&
-            event.interview.turns.some(
-              (t) =>
-                t.id === submitted.turn &&
-                t.answer_status === 'answered' &&
-                t.answer_text === submitted.expected,
-            )
-          ) {
-            if (previousTurn === submitted.turn && latest.current.draft === submitted.text)
-              latest.current.onDraft('');
-            pending.current = null;
-          }
+          acknowledgeSubmission(event.interview);
         }
+        if (event.type === 'speech_start' && confirmedView.current?.status === 'completed')
+          closingStarted.current = true;
         if (event.type === 'status') setThinking(event.state === 'thinking');
         if (
           event.type === 'error' &&
@@ -173,13 +204,18 @@ export function useInterviewVoice(options: {
         )
           setError(event.message);
       },
-      setPlaying,
+      (value) => {
+        setPlaying(value);
+        if (!value && closingStarted.current) setClosingPlayed(true);
+      },
       () => {
         if (client.current !== connection) return;
         stop();
+        if (['completed', 'failed'].includes(confirmedView.current?.status ?? '')) return;
         setError((previous) => previous || '语音连接已关闭，草稿仍保留，可重新连接或使用文字。');
       },
       setTalking,
+      setInputAvailable,
     );
     client.current = connection;
     clientId.current = id;
@@ -248,6 +284,14 @@ export function useInterviewVoice(options: {
       throw new Error(message);
     }
   }
+  const canAnswer =
+    inputAvailable &&
+    options.view?.status === 'in_progress' &&
+    options.view.turns.at(-1)?.answer_status === 'waiting' &&
+    options.view.generation_status !== 'pending' &&
+    !thinking &&
+    !playing &&
+    !connecting;
   return {
     getOutputLevel: () => client.current?.getOutputLevel() ?? 0,
     capabilities,
@@ -259,7 +303,9 @@ export function useInterviewVoice(options: {
     active,
     connecting,
     playing,
+    closingPlayed,
     thinking,
+    canAnswer,
     talking,
     hold,
     error,
@@ -299,22 +345,24 @@ export function useInterviewVoice(options: {
       : playing
         ? '面试官正在说话，麦克风暂时关闭'
         : thinking
-          ? '面试官正在思考，可继续补充'
-          : talking
-            ? '正在转写，停顿后将自动提交'
-            : '正在听，你可以直接说话',
+          ? '回答已提交，面试官正在思考，请等待下一题'
+          : options.view?.turns.at(-1)?.answer_status !== 'waiting'
+            ? '回答已保存，请等待下一题'
+            : talking
+              ? '正在转写，停顿后将自动提交'
+              : '正在听，你可以直接说话',
     commit() {
+      if (!canAnswer) return;
       setHold(false);
+      setThinking(true);
+      setTalking(false);
       client.current?.send({ type: 'commit' });
-    },
-    interrupt() {
-      client.current?.interrupt();
-      setPlaying(false);
     },
     repeat() {
       client.current?.send({ type: 'repeat' });
     },
     toggleHold() {
+      if (!canAnswer) return;
       setHold(!hold);
       client.current?.send({ type: 'hold', enabled: !hold });
     },

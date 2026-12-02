@@ -52,7 +52,7 @@ test('pausing cancels a running provider HTTP request; unknown worker types surf
         difficulty: '基础',
         duration_minutes: 10,
         interviewer_style: '标准',
-        interaction_mode: 'text_fallback',
+        interaction_mode: 'realtime_voice',
       },
       randomUUID(),
     );

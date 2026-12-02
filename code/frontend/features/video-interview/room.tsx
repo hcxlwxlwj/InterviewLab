@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import Link from 'next/link';
+import type { Interview } from '@interviewlab/core';
+import { useFrameSampling } from './use-frame-sampling';
 import {
   Camera,
   CameraOff,
@@ -23,6 +25,9 @@ import { InterviewerAvatar } from './interviewer-avatar';
 
 type Props = ComponentProps<typeof InterviewWorkspace> & {
   voice: ReturnType<typeof useInterviewVoice>;
+  analysisInterview?: Interview;
+  samplingSuspended?: boolean;
+  analysisConsent?: boolean | null;
   initialCamera?: MediaStream | null;
   onCameraChange?: (camera: MediaStream | null) => void;
 };
@@ -105,6 +110,14 @@ function useLocalMedia(
 }
 export function VideoInterviewWorkspace(p: Props) {
   const media = useLocalMedia(p.initialCamera, p.onCameraChange);
+  const cameraVideo = useRef<HTMLVideoElement>(null);
+  const sampling = useFrameSampling(
+    p.analysisInterview,
+    media.camera,
+    cameraVideo,
+    Boolean(p.samplingSuspended || p.paused || p.ended || p.voice.playing || p.voice.connecting),
+    p.analysisConsent ?? false,
+  );
   const log = useRef<HTMLDivElement>(null);
   const last = p.turns.at(-1);
   useEffect(() => {
@@ -127,7 +140,6 @@ export function VideoInterviewWorkspace(p: Props) {
             <strong>
               {p.typeLabel} · {p.jobTitle}
             </strong>
-            <small>独立视频面试房间</small>
           </div>
         </div>
         <div className="video-room-header-actions">
@@ -200,7 +212,7 @@ export function VideoInterviewWorkspace(p: Props) {
             {p.voice.active ? (
               <p role="status">
                 <span className="video-room-live-dot" />
-                {p.voice.status}。可以说“回答结束”提交。
+                {p.voice.status}。{p.voice.canAnswer && '可以说“回答结束”或点击“提交回答”。'}
               </p>
             ) : (
               <form
@@ -237,7 +249,11 @@ export function VideoInterviewWorkspace(p: Props) {
           </div>
           <div className="video-room-tile">
             {media.camera ? (
-              <MediaPreview stream={media.camera} className="video-room-camera" />
+              <MediaPreview
+                stream={media.camera}
+                className="video-room-camera"
+                videoRef={cameraVideo}
+              />
             ) : (
               <div className="video-room-camera-off">
                 <CameraOff size={30} />
@@ -245,22 +261,42 @@ export function VideoInterviewWorkspace(p: Props) {
               </div>
             )}
             <span className="video-room-tile-label">
-              我 · {media.camera ? '本机画面' : '摄像头关闭'}
+              我 ·{' '}
+              {media.camera ? (sampling.consent ? '画面分析已授权' : '本机画面') : '摄像头关闭'}
             </span>
           </div>
           <div className="video-room-tips">
             <h2>面试提示</h2>
-            <p>问题说完后直接回答。短暂停顿会继续等待；说“回答结束”或点击下方按钮可主动提交。</p>
-            <p>需要思考时点击“让我想想”。面试官说话时自动暂停收音，播报结束后恢复。</p>
-            <p>开启麦克风后，音频发送至火山引擎识别；本站仅保存转写文字。</p>
-            <p>摄像头与共享画面当前仅在本机预览，不上传、不录像，也未发送给视觉模型分析。</p>
+            <p>
+              问题说完后直接回答。短暂停顿可以继续，持续静音约{' '}
+              {Math.round((p.voice.capabilities?.silence_ms ?? 3000) / 1000)}{' '}
+              秒后提交；也可以主动提交。
+            </p>
+            <p>需要思考时，点击“让我想想”。</p>
+            <p>
+              开启麦克风后，音频发送至语音识别服务；本站保存转写文字和声音统计，不保存原始录音。
+            </p>
+            <p>共享画面仅在本机预览，不上传、不录像。摄像头画面默认仅在本机预览。</p>
           </div>
           {p.voice.active && (
             <div className="video-room-side-actions">
-              <button onClick={p.voice.commit} disabled={p.voice.connecting}>
-                我说完了
+              <button
+                onClick={() => {
+                  media.stop('screen');
+                  media.stop('camera');
+                  p.voice.switchToText();
+                }}
+              >
+                切回文字
               </button>
-              <button onClick={p.voice.toggleHold} aria-pressed={p.voice.hold}>
+              <button onClick={p.voice.commit} disabled={p.voice.connecting || !p.voice.canAnswer}>
+                提交回答
+              </button>
+              <button
+                onClick={p.voice.toggleHold}
+                disabled={!p.voice.canAnswer}
+                aria-pressed={p.voice.hold}
+              >
                 <Hand size={14} />
                 {p.voice.hold ? '继续接话' : '让我想想'}
               </button>
@@ -308,15 +344,7 @@ export function VideoInterviewWorkspace(p: Props) {
           <span>{media.screen ? '停止共享' : '共享屏幕'}</span>
         </button>
         {!p.onStart && !p.ended && (
-          <button
-            className="video-room-end"
-            disabled={p.blocked}
-            onClick={() => {
-              media.stop('camera');
-              media.stop('screen');
-              p.onFinish();
-            }}
-          >
+          <button className="video-room-end" disabled={p.blocked} onClick={p.onFinish}>
             <PhoneOff />
             <span>结束面试</span>
           </button>

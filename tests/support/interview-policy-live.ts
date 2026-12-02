@@ -137,7 +137,7 @@ async function main() {
         duration_minutes: type === 'mixed' ? 20 : 10,
         difficulty: '基础',
         interviewer_style: '标准',
-        interaction_mode: 'text_fallback',
+        interaction_mode: 'realtime_voice',
       });
       const configuration = state.view.configuration;
       const questions: object[] = [];

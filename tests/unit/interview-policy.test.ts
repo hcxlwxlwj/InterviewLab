@@ -39,7 +39,7 @@ const config = {
   difficulty: '基础',
   duration_minutes: 10,
   interviewer_style: '标准',
-  interaction_mode: 'text_fallback',
+  interaction_mode: 'realtime_voice',
 } as const;
 const turn = (text: string, answer: string, index = 1, follow = 0): InterviewTurn => ({
   id: `t-${index}-${follow}`,

@@ -1,3 +1,5 @@
+import { deliveryFeedbackSchema } from './delivery-schema';
+import { voiceAnalysisSchema } from '../interviews/voice/observations';
 import { z } from 'zod';
 import type { InterviewReport, ReportRequest } from '@interviewlab/core';
 import {
@@ -24,6 +26,25 @@ const dimension = z.object({
   explanation: z.string(),
 });
 export const reportSchema = z.object({
+  speech_expression: z
+    .object({
+      voice_answers: z.number().int().positive(),
+      observations: z.array(
+        z.object({
+          kind: z.enum(['filler', 'connector', 'restart', 'wording']),
+          label: z.string(),
+          count: z.number().int().positive(),
+          answer_count: z.number().int().positive(),
+          clustered_count: z.number().int().nonnegative().optional(),
+          example: evidence,
+          suggestion: z.string().optional(),
+        }),
+      ),
+    })
+    .optional(),
+
+  delivery_feedback: deliveryFeedbackSchema.optional(),
+  voice_analysis: voiceAnalysisSchema.optional(),
   feedback_observations: z.array(feedbackObservationOutput).length(6).optional(),
   advice_task_id: z.string().optional(),
   advice_status: z.enum(['pending', 'ready', 'failed']).optional(),
@@ -127,7 +148,7 @@ export const reportSchema = z.object({
       rubric_version: z.string(),
       schema_version: z.string(),
       scoring_rubric_version: z.string().optional(),
-      input_mode: z.literal('text_fallback'),
+      input_mode: z.enum(['text_fallback', 'voice', 'mixed']),
     })
     .optional(),
 }) satisfies z.ZodType<InterviewReport>;

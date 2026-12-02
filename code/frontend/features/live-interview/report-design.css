@@ -3,6 +3,12 @@
   display: grid;
   gap: 24px;
 }
+
+.dimension-review { margin-top: 1rem; text-align: left; }
+.dimension-review summary { cursor: pointer; }
+.dimension-review article { margin-top: 1rem; }
+.dimension-review .report-insight-link { display: block; text-align: left; white-space: normal; }
+
 .real-report-page .report-modules .panel {
   padding: 28px;
   border-radius: 20px;
@@ -1667,4 +1673,126 @@
     grid-column: 1 / -1;
     line-height: 1.8;
   }
+}
+
+.report-module-pending {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  color: var(--muted-foreground, #625d57);
+  font-size: .875rem;
+}
+.speech-expression > p, .speech-expression small { color: #53686a; }
+.speech-expression article { border-top: 1px solid #dae5e1; padding: .85rem 0; }
+.speech-expression summary { cursor: pointer; }
+.speech-expression summary > span:first-child { display: inline-block; min-width: 8rem; }
+.speech-frequency { display: inline-block; width: min(22vw, 12rem); height: .45rem; margin-inline: .75rem; vertical-align: middle; background: #e7efec; border-radius: 1rem; }
+.speech-frequency i { display: block; height: 100%; border-radius: inherit; background: #548879; }
+.speech-expression blockquote { border-inline-start: 3px solid #a9c6bb; padding-inline-start: .8rem; margin: .75rem 0; overflow-wrap: anywhere; }
+.speech-expression .speech-tip { margin: .45rem 0 0; }
+@media (max-width: 540px) {
+  .speech-expression summary > span:first-child { min-width: 0; }
+  .speech-frequency { width: 12vw; margin-inline: .45rem; }
+}
+.report-module-pending::before {
+  content: '';
+  flex: 0 0 2.75rem;
+  height: .3rem;
+  border-radius: 1rem;
+  background: linear-gradient(100deg, #eddfd3 30%, #c47752 50%, #eddfd3 70%);
+  background-size: 240% 100%;
+  animation: report-module-flow 1.8s ease-in-out infinite;
+}
+@keyframes report-module-flow {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .report-module-pending::before { animation: none; }
+}
+
+.report-voice-analysis {
+  margin-top: 24px;
+}
+.report-voice-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 20px;
+  margin: 18px 0;
+}
+.report-voice-stats dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+.report-voice-stats dd {
+  margin: 6px 0 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+.report-voice-stats small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.report-voice-turns article {
+  border-top: 1px solid var(--border);
+  padding: 18px 0;
+}
+.report-voice-turns h3 {
+  font-size: 16px;
+}
+.report-voice-analysis > .field-help {
+  margin-top: 14px;
+}
+
+.report-delivery { margin-top: 24px; }
+.report-delivery-card { padding: 20px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.report-delivery-card h3 { margin: 0 0 12px; }
+.report-delivery-card p { margin: 10px 0; }
+.report-delivery-observation { color: var(--muted); }
+.report-delivery-practice, .report-delivery-rewrite { padding: 14px 18px; background: #fff7e5; border-radius: 8px; }
+.report-delivery .field-help { font-size: 13px; color: var(--muted); }
+.report-delivery a { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.report-delivery details { margin-top: 16px; }
+
+.report-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.report-back-link:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.report-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 0 24px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.report-navigation a {
+  padding: 10px 2px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+}
+.report-navigation a[aria-current='page'] {
+  border-bottom-color: #f97316;
+  color: var(--foreground);
+  font-weight: 600;
+}
+.report-navigation a:focus-visible,
+.report-back-link:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 3px;
+}
+.report-heading-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
 }

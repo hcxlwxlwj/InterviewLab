@@ -171,7 +171,6 @@ export function PracticeHistory({
           </li>
         ))}
       </ol>
-      <p>同一评分标准下比较；重练不会改变原面试报告。</p>
     </section>
   );
 }

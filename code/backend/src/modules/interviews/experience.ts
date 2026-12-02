@@ -19,7 +19,7 @@ const switches =
 const purpose =
   /玩法|玩家|用户(?:可以|需要|能够|通过)|用于|用来|目的是|目标是|解决.{1,20}(?:问题|需求)|支持.{1,25}(?:浏览|选课|下单|预约|聊天|上传|查询|闯关)|控制.{1,20}(?:角色|小球|人物)|跑酷|闯关/;
 const ownership =
-  /我(?:本人|自己|主要|独立|只|仅|仅仅)?(?:负责|承担|实现|编写|设计|开发|搭建)|(?:^|[，,；;])(?:自己|本人)(?:负责|承担|实现|编写|设计|开发|搭建)|由我|我一个人|我独立|都是我|个人项目/;
+  /我(?:在(?:这个|该|一次|课程|实习|毕业|团队|个人)*(?:项目|任务|实践|练习|实习)(?:中|里)?|本人|自己|主要|独立|只|仅|仅仅)?(?:负责|承担|实现|编写|设计|开发|搭建)|(?:^|[，,；;])(?:自己|本人)(?:负责|承担|实现|编写|设计|开发|搭建)|由我|我一个人|我独立|都是我|个人项目/;
 const generic = /(?:很多|多个|几个|一些|不少|各种)(?:的)?项目/;
 function bareLabel(text: string) {
   const value = text.replace(/[\s。！？!?，,]/g, '');
@@ -28,6 +28,7 @@ function bareLabel(text: string) {
   );
 }
 function hasDescription(quote: string) {
+  if (replyAct(quote) !== 'answer') return false;
   if (bareLabel(quote)) return false;
   if (purpose.test(quote)) return true;
   if (generic.test(quote)) return false;
@@ -41,7 +42,18 @@ function hasDescription(quote: string) {
   );
 }
 function hasRole(quote: string) {
-  return ownership.test(quote) && !generic.test(quote) && !bareLabel(quote);
+  return (
+    replyAct(quote) === 'answer' &&
+    !generic.test(quote) &&
+    !bareLabel(quote) &&
+    quote
+      .split(/[，,；;]/)
+      .some(
+        (part) =>
+          ownership.test(part) &&
+          !/不是我|并非我|不由我|我(?:没|没有|未|不曾)(?:参与|负责|承担|实现|开发)/.test(part),
+      )
+  );
 }
 function explicitlyUnavailable(text: string) {
   if (/(?:但|不过|只是).{0,20}(?:做过|有|参与).{0,12}(?:项目|练习|课程设计)/.test(text))
@@ -140,6 +152,23 @@ export function experiencePolicy(interview: Interview): ExperiencePolicy {
     roleTurn = -1;
   for (let i = 0; i < relevant.length; i++) {
     const turn = relevant[i];
+    if (replyAct(turn.answer_text!) !== 'answer') continue;
+    const correction = /更正|纠正|说错|说得不对|不是我|并非我|我(?:没|没有|未)(?:参与|负责)/.test(
+      turn.answer_text!,
+    );
+    if (correction && /负责|职责|参与|分工|承担/.test(turn.answer_text!)) {
+      experience.personal_role = null;
+      roleTurn = -1;
+    }
+    if (
+      correction &&
+      /项目.{0,12}(?:不是|用途|目标|内容|用于)|(?:用途|目标|内容).{0,8}(?:是|改为)/.test(
+        turn.answer_text!,
+      )
+    ) {
+      experience.description = null;
+      descriptionTurn = -1;
+    }
     for (const part of turn.answer_text!.match(/[^。！？\n]+[。！？]?/g) ?? []) {
       const quote = part.trim();
       const excerpt = (trigger: RegExp): InterviewEvidence => {
@@ -163,6 +192,7 @@ export function experiencePolicy(interview: Interview): ExperiencePolicy {
   const latest = relevant.at(-1)?.answer_text ?? '';
   const mentionedProject = relevant.some(
     (t) =>
+      replyAct(t.answer_text!) === 'answer' &&
       project.test(t.answer_text!) &&
       (/做|开发|参与|负责|实现|编写|搭建/.test(t.answer_text!) ||
         bareLabel(t.answer_text!) ||

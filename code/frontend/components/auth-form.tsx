@@ -51,7 +51,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
   if (state.status === 'unavailable' || state.status === 'error')
     return (
       <div role="alert">
-        <p>账号服务暂时不可用，请检查服务配置或稍后重试。</p>
+        <p>账号服务暂时不可用，请稍后重试。</p>
         <Button onClick={() => void refresh()}>重新连接</Button>
       </div>
     );

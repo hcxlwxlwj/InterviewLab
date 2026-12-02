@@ -1,10 +1,15 @@
 .video-room {
+  --video-foreground: #4b3b30;
+  --video-muted: #7c6b5d;
+  --video-accent: #a94d28;
+  --video-border: #eadfce;
+  --video-soft: #fff5e8;
   height: 100dvh;
   min-height: 540px;
   display: flex;
   flex-direction: column;
   background: var(--background);
-  color: var(--foreground);
+  color: var(--video-foreground);
 }
 .video-room-header {
   height: 72px;
@@ -15,7 +20,7 @@
   gap: 20px;
   padding: 0 28px;
   background: var(--card);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--video-border);
 }
 .video-room-title {
   display: flex;
@@ -28,15 +33,15 @@
 }
 .video-room-title small {
   display: block;
-  color: var(--muted);
+  color: var(--video-muted);
   font-size: 11px;
   margin-top: 3px;
 }
 .video-room-mark {
   display: grid;
   place-items: center;
-  background: #fff0e4;
-  color: var(--primary-foreground);
+  background: #ffefcf;
+  color: var(--video-accent);
   border-radius: 10px;
   width: 38px;
   height: 38px;
@@ -46,7 +51,7 @@
   gap: 24px;
   align-items: center;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--video-muted);
 }
 .video-room-header-actions span {
   font-variant-numeric: tabular-nums;
@@ -64,7 +69,7 @@
   display: flex;
   flex-direction: column;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--video-border);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -91,13 +96,13 @@
   justify-items: center;
   text-align: center;
   padding: 12vh 0;
-  color: var(--muted);
+  color: var(--video-muted);
   gap: 15px;
 }
 .video-room-welcome h1 {
   font-size: 23px;
   font-weight: 500;
-  color: var(--foreground);
+  color: var(--video-foreground);
 }
 .video-room-welcome p {
   max-width: 420px;
@@ -116,7 +121,7 @@
 .video-room-ai > span,
 .video-room-answer > span {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--video-muted);
 }
 .video-room-ai p,
 .video-room-answer p {
@@ -141,7 +146,7 @@
   display: flex;
   gap: 12px;
   background: var(--background);
-  border: 1px solid var(--border);
+  border: 1px solid var(--video-border);
   padding: 10px 12px;
   border-radius: 12px;
 }
@@ -160,11 +165,11 @@
   display: grid;
   place-items: center;
   background: var(--primary);
-  color: var(--primary-foreground);
+  color: var(--video-foreground);
 }
 .video-room-composer > p {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--video-muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -175,7 +180,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #65a092;
+  background: #b06c39;
 }
 .video-room-sidebar {
   min-height: 0;
@@ -189,7 +194,7 @@
   position: relative;
   aspect-ratio: 4/3;
   flex-shrink: 0;
-  background: #f2eee6;
+  background: linear-gradient(145deg, #fff8e8, #f3e8d8);
   border-radius: 10px;
   overflow: hidden;
 }
@@ -200,7 +205,7 @@
   justify-content: center;
   gap: 10px;
   background: radial-gradient(circle at 40% 25%, #fff0e4, #f3d7bd);
-  color: var(--foreground);
+  color: var(--video-foreground);
 }
 .video-room-agent strong {
   font-weight: 500;
@@ -208,7 +213,7 @@
 }
 .video-room-agent > p {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--video-muted);
 }
 .video-room-camera {
   height: 100%;
@@ -221,7 +226,7 @@
   height: 100%;
   place-content: center;
   justify-items: center;
-  color: var(--muted);
+  color: var(--video-muted);
   font-size: 13px;
   gap: 10px;
 }
@@ -230,14 +235,15 @@
   bottom: 10px;
   left: 10px;
   border-radius: 5px;
-  background: #303c6ccc;
-  color: var(--card);
+  background: #fff0d9ed;
+  color: #79502f;
+  box-shadow: inset 0 0 0 1px #e8cda7a6;
   padding: 5px 8px;
   font-size: 11px;
 }
 .video-room-tips {
-  background: var(--card);
-  border: 1px solid var(--border);
+  background: linear-gradient(145deg, #fffcf5, #fff5e8);
+  border: 1px solid var(--video-border);
   border-radius: 10px;
   padding: 18px;
 }
@@ -247,7 +253,7 @@
 }
 .video-room-tips p {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--video-muted);
   line-height: 1.85;
   margin: 10px 0;
 }
@@ -257,11 +263,11 @@
 }
 .video-room-side-actions button {
   flex: 1;
-  border: 1px solid var(--border);
+  border: 1px solid var(--video-border);
   border-radius: 8px;
   padding: 9px;
-  background: var(--card);
-  color: var(--foreground);
+  background: var(--video-soft);
+  color: var(--video-accent);
   font-size: 12px;
   display: flex;
   align-items: center;
@@ -278,13 +284,13 @@
   display: flex;
   justify-content: space-between;
   padding: 8px 12px;
-  color: var(--muted);
+  color: var(--video-muted);
   font-size: 12px;
 }
 .video-room-share button {
   border: 0;
   background: none;
-  color: var(--foreground);
+  color: var(--video-foreground);
 }
 .video-room-share video {
   display: block;
@@ -301,7 +307,7 @@
   min-height: 85px;
   flex-shrink: 0;
   background: var(--card);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--video-border);
   padding: 10px 16px;
 }
 .video-room-footer button {
@@ -311,7 +317,7 @@
   gap: 6px;
   border: 0;
   background: none;
-  color: var(--foreground);
+  color: var(--video-foreground);
   font-size: 11px;
   cursor: pointer;
 }
@@ -323,7 +329,7 @@
   color: #b95343;
 }
 .video-room-footer .video-room-start {
-  color: var(--primary-hover);
+  color: var(--video-accent);
 }
 .video-room button:disabled {
   opacity: 0.4;
@@ -331,7 +337,7 @@
 }
 .video-room button:focus-visible,
 .video-room a:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid #bc6a3f;
   outline-offset: 4px;
   border-radius: 5px;
 }
@@ -400,7 +406,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #f2eee6;
+  background: linear-gradient(145deg, #fff8e8, #f3e8d8);
 }
 .interviewer-portrait-frame {
   position: absolute;
@@ -424,15 +430,21 @@
   gap: 3px;
   padding: 5px 8px;
   border-radius: 6px;
-  background: #fffcf7e8;
+  background: #fffbf2ed;
+  box-shadow: inset 0 0 0 1px #f1dfc5a6;
   text-align: left;
 }
 .interviewer-avatar-caption strong {
   font-size: 12px;
-  color: var(--foreground);
+  color: var(--video-foreground);
   font-weight: 600;
 }
 .interviewer-avatar-caption span {
   font-size: 10px;
-  color: var(--muted);
+  color: var(--video-muted);
 }
+
+.video-room-analysis-consent { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--video-border); }
+.video-room-analysis-consent label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.video-room-analysis-consent input { margin-top: 5px; accent-color: #b45b35; flex-shrink: 0; }
+.video-room-analysis-consent p { font-size: 12px; line-height: 1.75; }

@@ -202,7 +202,8 @@ test('BARS scores are available independently of summary, exclude unobserved ski
   assert.equal(report.is_partial, true);
   assert.ok(reportSchema.safeParse(report).success);
   const html = reportExportHtml(state.view, report);
-  assert.ok(html.includes(FRONTEND_RUBRIC_VERSION));
+  assert.ok(!html.includes(FRONTEND_RUBRIC_VERSION));
+  assert.ok(html.includes(REPORT_RUBRIC.methods[0].name));
   assert.ok(html.includes('切题与范围'));
   assert.ok(html.includes('3 / 4 档'));
 });

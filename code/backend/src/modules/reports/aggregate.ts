@@ -68,7 +68,11 @@ export function emptyReport(
   },
   id: string,
 ): InterviewReport {
-  const answered = state.view.turns.some((t) => t.answer_status === 'answered');
+  const modes = new Set(
+    state.view.turns.filter((t) => t.answer_status === 'answered').map((t) => t.input_mode),
+  );
+  const answered = modes.size > 0;
+  const inputMode = modes.size > 1 ? 'mixed' : modes.has('voice') ? 'voice' : 'text_fallback';
   const dimension = (explanation: string): InterviewReport['dimensions']['coding_ability'] => ({
     status: 'not_observed',
     score: null,
@@ -89,7 +93,7 @@ export function emptyReport(
       prompt_version: REPORT_PROMPT_VERSION,
       rubric_version: state.snapshot?.rubric_version ?? 'unknown',
       schema_version: REPORT_SCHEMA_VERSION,
-      input_mode: 'text_fallback',
+      input_mode: inputMode,
     },
     scoring_status: 'uncalibrated',
     overall_score: null,
@@ -105,7 +109,7 @@ export function emptyReport(
       state.view.status === 'failed' ||
       ['user_finished', 'hard_deadline'].includes(state.view.end_reason ?? ''),
     coverage: answered
-      ? '文字作答；未校准数值评分。经历内容来自用户当场陈述。'
+      ? `${inputMode === 'mixed' ? '语音转写与文字作答' : inputMode === 'voice' ? '语音转写' : '文字作答'}；经历内容来自用户当场陈述。`
       : '没有有效回答，仅保存面试记录，不进行能力评估。',
   };
 }
@@ -325,12 +329,36 @@ function applyQuestionScoring(
   const complete = completedQuestionGroups(progress.answered, scoringValues) === groupCount;
   const wholeSession = isWholeInterview({ scoped, hr, practice, complete }, progress);
   const sessionAssessments = wholeSession ? completeInterviewAssessments(assessments) : assessments;
-  report.feedback_assessments = sessionAssessments;
+  const display = sessionAssessments.map((a) => {
+    if (!a.evidence_refs.length && a.score === 0) {
+      const asked = scoringValues.some((e) =>
+        e.response_assessments?.some((r) => r.question_scope.dimensions.includes(a.dimension)),
+      );
+      return {
+        ...a,
+        text: asked
+          ? '本场已涉及此维度，回答未提供可评分的表现，展示分为0。'
+          : '本场未取得此维度的考察证据，展示分为0。',
+      };
+    }
+    const synthesis = report.summary?.feedback_template?.assessments.find(
+      (s) => s.dimension === a.dimension && s.score === a.score,
+    );
+    return synthesis?.evidence_refs.length ? synthesis : a;
+  });
+  report.feedback_assessments = display;
   if (wholeSession && report.analysis_metadata) {
     report.analysis_metadata = {
       ...report.analysis_metadata,
       scoring_rubric_version: WHOLE_INTERVIEW_SCORING_VERSION,
     };
+    if (
+      state.view.end_reason === 'question_budget_reached' &&
+      display.some((a) => !a.evidence_refs.length)
+    ) {
+      report.is_partial = true;
+      report.coverage += ' 本场题量已用完，部分维度缺少可评分的回答。';
+    }
     report.coverage += ' 整场按固定六维评价本场展示，未体现维度计0分；不据此推断未展示的真实能力。';
   }
   report.overall_score = questionOverallScore(report, { wholeSession, complete, practice, hr });
@@ -338,7 +366,7 @@ function applyQuestionScoring(
   if (report.summary && sessionAssessments.length)
     report.summary = {
       ...report.summary,
-      feedback_template: { ...report.summary.feedback_template, assessments: sessionAssessments },
+      feedback_template: { ...report.summary.feedback_template, assessments: display },
     };
 }
 
@@ -353,7 +381,11 @@ export function aggregateReport(
   const { values, missing, failed, pending } = collectEvaluations(answered, tasks);
   report.version = base.version;
   report.status = base.status;
-  report.analysis_metadata = base.analysis_metadata;
+  if (base.analysis_metadata)
+    report.analysis_metadata = {
+      ...base.analysis_metadata,
+      input_mode: report.analysis_metadata!.input_mode,
+    };
   report.summary_status = base.summary_status ?? 'not_requested';
   report.summary = base.summary ?? null;
   report.advice_task_id = base.advice_task_id;

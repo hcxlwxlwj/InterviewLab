@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LIVE_TYPE_LABELS, type Interview } from '@interviewlab/core';
 import { interviewsApi } from '../../lib/api/interviews';
 import { Button } from '../../components/ui/button';
+import { Modal } from '../../components/shared';
 import { useInterviewFlow } from './flow-provider';
 import { SessionGate, useLiveCommand, useLiveResource } from './common';
 import { TransitionScreen, type TransitionStep } from './transition-screen';
@@ -30,7 +31,7 @@ export function PreparationScreen({
     error ||
     flow.error ||
     (view && flow.isAbandoned(view.id) ? '本次准备已取消，你可以重试或返回配置。' : '') ||
-    (failed ? '本场面试规划暂未完成，你的配置和简历仍已保存。' : '');
+    (failed ? '面试准备失败，你可以重试。' : '');
   const steps: TransitionStep[] = [
     {
       label: '检查设备',
@@ -93,7 +94,7 @@ export function PreparationScreen({
             : preparation?.status === 'waiting_material'
               ? '正在阅读你的简历'
               : view && !ready
-                ? '正在规划本场提问'
+                ? '正在准备面试问题'
                 : view
                   ? '即将进入面试'
                   : '正在准备岗位信息'
@@ -167,7 +168,13 @@ function PreparationBody({ id }: { id: string }) {
   );
   const view = resource.value;
   const requested = useRef(new Set<number>());
+  const consentAsked = useRef<string | null>(null);
+  const [consentOpen, setConsentOpen] = useState(false);
   const command = useLiveCommand(() => void resource.refresh());
+  function decideConsent(consent: boolean) {
+    flow.setFrameConsent(consent);
+    setConsentOpen(false);
+  }
   useEffect(() => {
     if (!view) return;
     flow.accept(view);
@@ -210,6 +217,16 @@ function PreparationBody({ id }: { id: string }) {
       )
     )
       return;
+    if (
+      view.configuration.interaction_mode === 'realtime_video' &&
+      !flow.textMode &&
+      flow.frameConsent === null &&
+      consentAsked.current !== view.id
+    ) {
+      consentAsked.current = view.id;
+      setConsentOpen(true);
+      return;
+    }
     let alive = true;
     void flow
       .enter(view)
@@ -226,14 +243,34 @@ function PreparationBody({ id }: { id: string }) {
     view?.status,
     view?.preparation?.status,
     flow.phase,
+    flow.frameConsent,
+    flow.textMode,
     resource.error,
   ]);
   return (
-    <PreparationScreen
-      view={view}
-      error={resource.error || command.error}
-      refresh={() => void resource.refresh()}
-    />
+    <>
+      <PreparationScreen
+        view={view}
+        error={resource.error || command.error}
+        refresh={() => void resource.refresh()}
+      />
+      {consentOpen && (
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open) decideConsent(false);
+          }}
+          title="同意开启摄像头画面分析？"
+        >
+          <div className="dialog-actions">
+            <Button variant="outline" onClick={() => decideConsent(false)}>
+              不同意
+            </Button>
+            <Button onClick={() => decideConsent(true)}>同意</Button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 export default function InterviewPreparation({ id }: { id: string }) {

@@ -61,22 +61,14 @@ export function voiceFixture() {
   const recognizers: ((result: Recognition) => void)[] = [];
   let asrError: (() => void) | undefined;
   const events: VoiceServerEvent[] = [];
-  const activities: {
-    session_id: string;
-    turn_id: string;
-    generation_id: string;
-    active: boolean;
-  }[] = [];
   const answers: string[] = [],
-    continuations: string[] = [],
     receipts: unknown[] = [];
   const speeches: { signal: AbortSignal; audio: (pcm: Uint8Array) => void; finish: () => void }[] =
     [];
   let closes = 0,
     audioBytes = 0,
     voicedPackets = 0,
-    finishes = 0,
-    interruptions = 0;
+    finishes = 0;
   const provider: VoiceProvider = {
     available: true,
     async recognize(text, error) {
@@ -104,16 +96,10 @@ export function voiceFixture() {
     },
   };
   const copy = () => structuredClone(view);
+  const observations: unknown[] = [];
   const service: VoiceInterviews = {
-    async setVoiceInputActivity(_identity, _id, activity) {
-      activities.push(activity);
-      return (
-        !activity.active ||
-        (view.status === 'in_progress' &&
-          view.generation_status === 'pending' &&
-          view.generation_id === activity.generation_id &&
-          view.turns.at(-1)?.id === activity.turn_id)
-      );
+    async recordVoiceObservation(_identity, _id, turnId, value) {
+      observations.push({ turnId, ...value });
     },
     async read(principal) {
       if (principal.owner_id !== 'voice-owner')
@@ -121,7 +107,12 @@ export function voiceFixture() {
       return copy();
     },
     async answer(_identity, _id, turn, body) {
-      if (view.turns.at(-1)?.id !== turn || view.generation_status === 'pending')
+      if (
+        view.turns.at(-1)?.id !== turn ||
+        view.turns.at(-1)?.answer_status !== 'waiting' ||
+        view.generation_status === 'pending' ||
+        view.version !== body.version
+      )
         throw new ServiceError('invalid_state', 409, '已更新');
       answers.push(body.text);
       const current = view.turns.at(-1)!;
@@ -130,23 +121,6 @@ export function voiceFixture() {
       current.input_mode = body.input_mode ?? 'text_fallback';
       current.revision++;
       view.generation_status = 'pending';
-      view.version++;
-      return copy();
-    },
-    async interruptVoice() {
-      interruptions++;
-      view.generation_status = 'idle';
-      view.generation_id = null;
-      view.version++;
-      return copy();
-    },
-    async continueVoice(_identity, _id, _turn, body) {
-      continuations.push(body.text);
-      const current = view.turns.at(-1)!;
-      current.answer_text += '\n' + body.text;
-      current.revision++;
-      view.generation_status = 'pending';
-      view.generation_id = randomUUID();
       view.version++;
       return copy();
     },
@@ -159,10 +133,9 @@ export function voiceFixture() {
     service,
     provider,
     events,
-    activities,
     answers,
-    continuations,
     receipts,
+    observations,
     speeches,
     get view() {
       return copy();
@@ -184,7 +157,6 @@ export function voiceFixture() {
       audioBytes,
       voicedPackets,
       finishes,
-      interruptions,
       recognizers: recognizers.length,
     }),
   };

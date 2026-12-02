@@ -48,7 +48,7 @@ export default function MaterialsWorkspace() {
   return (
     <WorkspaceFrame section="resumes">
       <section className="library-panel material-workspace">
-        <h1>我的简历档案</h1><p>把经历整理成自己的档案，为每一次面试选择合适的材料。</p><div className="archive-steps"><span>01 导入材料</span><span>02 整理信息</span><span>03 保存档案</span></div>
+        <h1>我的简历档案</h1>
         {error && (
           <p role="alert">
             {error} <button onClick={() => void load()}>重试</button>
@@ -87,7 +87,7 @@ export default function MaterialsWorkspace() {
               <div className="material-upload">
                 <div>
                   <strong>导入你的简历</strong>
-                  <p>支持 PDF、TXT，最大 5MB。导入后可直接编辑并保存档案。</p>
+                  <p>支持 PDF、TXT，最大 5MB。</p>
                 </div>
                 <input
                   ref={uploadRef}
@@ -155,7 +155,7 @@ export default function MaterialsWorkspace() {
                 </button>
                 {filename && <span className="material-filename">已导入：{filename}</span>}
               </div>
-            <section className="resume-template resume-review"><h2>整理你的简历信息</h2><p className="resume-review-status">已填入 {Object.values(draft.structure).filter(value => value.trim()).length} / {Object.keys(RESUME_FIELDS).length} 项</p><p>请核对并补充简历信息。</p><button type="button" disabled={busy||importing||!draft.text.trim()} onClick={()=>{if(Object.values(draft.structure).some(value=>value.trim())&&!window.confirm('重新识别会覆盖当前模板中的手动修改，是否继续？'))return;setDraft({...draft,structure:extractResumeTemplate(draft.text)});setNotice('已重新整理简历信息。');}}>重新识别原文</button><ResumeRecords value={draft.structure} onChange={structure=>setDraft({...draft,structure})} /></section>
+            <section className="resume-template resume-review"><h2>整理你的简历信息</h2><p className="resume-review-status">已填入 {Object.values(draft.structure).filter(value => value.trim()).length} / {Object.keys(RESUME_FIELDS).length} 项</p><button type="button" disabled={busy||importing||!draft.text.trim()} onClick={()=>{if(Object.values(draft.structure).some(value=>value.trim())&&!window.confirm('重新识别会覆盖当前模板中的手动修改，是否继续？'))return;setDraft({...draft,structure:extractResumeTemplate(draft.text)});setNotice('已重新整理简历信息。');}}>重新识别原文</button><ResumeRecords value={draft.structure} onChange={structure=>setDraft({...draft,structure})} /></section>
               <button disabled={busy || importing}>保存档案</button>
               <button
                 type="button"
@@ -209,7 +209,7 @@ export default function MaterialsWorkspace() {
             ))}
           </>
         )}
-        {viewing && <div className="archive-modal" role="dialog" aria-modal="true" aria-label="简历档案"><div className="archive-modal-body"><button type="button" onClick={()=>setViewing(undefined)}>关闭档案</button><h2>{viewing.title}</h2><p>已保存的简历档案</p><ResumeRecords readonly value={viewing.structure??extractResumeTemplate(viewing.text)} /></div></div>}
+        {viewing && <div className="archive-modal" role="dialog" aria-modal="true" aria-label="简历档案"><div className="archive-modal-body"><button type="button" onClick={()=>setViewing(undefined)}>关闭档案</button><h2>{viewing.title}</h2><ResumeRecords readonly value={viewing.structure??extractResumeTemplate(viewing.text)} /></div></div>}
       </section>
     </WorkspaceFrame>
   );

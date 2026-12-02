@@ -19,6 +19,7 @@ interface FlowState {
   deviceReady: boolean;
   camera: MediaStream | null;
   textMode: boolean;
+  frameConsent: boolean | null;
 }
 const initial: FlowState = {
   phase: 'idle',
@@ -28,11 +29,12 @@ const initial: FlowState = {
   deviceReady: false,
   camera: null,
   textMode: false,
+  frameConsent: null,
 };
 type Binding = {
   id: string;
   draft: string;
-  onDraft: (text: string) => void;
+  onDraft: (text: string, turnId?: string) => void;
   onView: (view: Interview) => void;
 };
 
@@ -72,9 +74,9 @@ export function InterviewFlowProvider({ children }: { children: ReactNode }) {
           }
         : state.view,
     draft,
-    onDraft: (text) => {
-      setDraft(text);
-      binding.current?.onDraft(text);
+    onDraft: (text, turnId) => {
+      if (!turnId || current.current.view?.turns.at(-1)?.id === turnId) setDraft(text);
+      binding.current?.onDraft(text, turnId);
     },
     onView: accept,
   });
@@ -213,7 +215,7 @@ export function InterviewFlowProvider({ children }: { children: ReactNode }) {
     try {
       sessionStorage.setItem(`interviewlab:create:${owner}`, JSON.stringify(request));
     } catch {}
-    update({ configuration: config, error: '', phase: 'devices' });
+    update({ configuration: config, error: '', phase: 'devices', frameConsent: null });
     const devicePromise = prepareDevices(config);
     const work = (async () => {
       try {
@@ -315,6 +317,9 @@ export function InterviewFlowProvider({ children }: { children: ReactNode }) {
       if (devices.current) devices.current.camera = camera;
       update({ camera });
     },
+    setFrameConsent(consent: boolean) {
+      update({ frameConsent: consent });
+    },
     roomPath(view: Interview) {
       return `/interview/${view.id}${!current.current.textMode && view.configuration.interaction_mode === 'realtime_video' ? '/video' : ''}`;
     },
@@ -334,6 +339,7 @@ interface Flow extends FlowState {
   isAbandoned(id: string): boolean;
   bind(binding: Binding): () => void;
   setCamera(camera: MediaStream | null): void;
+  setFrameConsent(consent: boolean): void;
   roomPath(view: Interview): string;
 }
 const FlowContext = createContext<Flow | null>(null);

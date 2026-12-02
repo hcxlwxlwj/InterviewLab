@@ -154,7 +154,6 @@ export function createVolcengineVoice(config: BackendConfig): VoiceProvider {
                 enable_nonstream: true,
                 show_utterances: true,
                 result_type: 'full',
-                end_window_size: 800,
               },
             }),
           ),

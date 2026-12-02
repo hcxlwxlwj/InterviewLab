@@ -72,13 +72,26 @@ test('planning separates business tasks and HR arrangements from technical quest
       const { input } = JSON.parse(body.messages[1].content);
       supplied = { input, system: body.messages[0].content };
       return response({
+        opening: '请简要介绍你的学习背景。',
         goals: [{ goal: PROFILE_GOALS[type][0], focus: '了解岗位相关依据', evidence_indices: [] }],
         limitations: [],
       });
     });
-    const plan = await models.prepare(cfg, knowledge, undefined, new AbortController().signal);
+    const recent = [{ opening: '请简要介绍你的学习背景。', topics: ['漏斗分析'] }];
+    const plan = await models.prepare(
+      cfg,
+      knowledge,
+      undefined,
+      new AbortController().signal,
+      false,
+      undefined,
+      recent,
+    );
+    assert.notEqual(plan.opening, recent[0].opening);
+    assert.ok(plan.entry_topic && !recent[0].topics.includes(plan.entry_topic));
     assert.ok(supplied);
     const { input } = supplied;
+    assert.deepEqual(input.recent_interviewer_topics, recent);
     assert.deepEqual(input.job_context.responsibilities, job.responsibilities);
     assert.deepEqual(input.job_context.requirements, job.requirements);
     assert.equal(input.job_context.usage, 'role_requirements_not_candidate_evidence');
@@ -130,12 +143,12 @@ test('the preparation budget is exactly the eight questions of its own template'
     difficulties,
   );
   assert.equal(new Set(retrieved.questions.map((question) => question.topic)).size, 8);
-
   let supplied: { input: ReturnType<typeof JSON.parse> } | undefined;
   const models = createWorkflowModels(loadConfig({ LLM_API_KEY: 'test' }), async (_url, init) => {
     const body = JSON.parse(String(init?.body));
     supplied = { input: JSON.parse(body.messages[1].content).input };
     return response({
+      opening: '请简要介绍你的学习背景。',
       goals: [{ goal: PROFILE_GOALS.mixed[0], focus: '了解岗位相关依据', evidence_indices: [] }],
       limitations: [],
     });

@@ -1,3 +1,5 @@
+import { recordVoiceObservation, readVoiceAnalysis } from './voice/observations';
+import type { VoiceCaptureObservation } from '@interviewlab/core';
 import type { InterviewPreparationService } from './preparation';
 import { experiencePolicy, knowledgeReady } from './experience';
 import {
@@ -8,26 +10,23 @@ import {
 import { INTERVIEW_V3 } from '@interviewlab/core';
 import type { InterviewKnowledgeRuntime } from '@interviewlab/core';
 import { initialMemory } from './agent/core/memory';
+import { activeInterviewStage, recordInterviewActivity } from './activity';
 import { createGenerationStreams } from './streams';
-import {
-  setVoiceInputActivity,
-  voicePublicationReady,
-  type VoiceInputActivity,
-} from './voice/activity';
 import { randomUUID } from 'node:crypto';
 import {
   INTERVIEW_PROMPT_VERSION,
-  INTERVIEW_MAX_ANSWER,
   INTERVIEW_RUBRIC_VERSION,
   interviewDeadline,
   interviewDurationMinutes,
+  configForNewInterview,
+  interviewAbsoluteDeadline,
+  interviewTimeDecision,
   interviewOpening,
   canSuggestInterviewFinish,
   nextQuestionPosition,
   type InterviewConfig,
   type InterviewKnowledgeProvider,
   type InterviewQuestion,
-  type InterviewTurn,
   type RequestIdentity,
   type PageResult,
   type Interview,
@@ -53,6 +52,9 @@ import {
 
 export interface InterviewReportHooks {
   prepare?(tx: Transaction, state: InterviewState): Promise<void>;
+  interviewFeedback?(
+    state: InterviewState,
+  ): Promise<import('./agent/core/tools').ReportTurnFeedback[]>;
   seal(tx: Transaction, state: InterviewState): Promise<void>;
   erase(tx: Transaction, owner: string, id: string): Promise<void>;
 }
@@ -208,11 +210,21 @@ export function createInterviewsService(
         )
           throw new ServiceError('version_conflict', 409, '面试状态已更新，请刷新后重试');
         if (!operation.startsWith('presented.')) state.view.version++;
-        if (
-          !ended(state) &&
+        const deadlinePassed =
           state.view.started_at &&
           Date.now() >=
-            interviewDeadline(state.view.started_at, interviewDurationMinutes(state.view))
+            interviewDeadline(state.view.started_at, interviewDurationMinutes(state.view));
+        // An arriving final answer is saved atomically while the bounded live-answer window is open.
+        const finalSubmission =
+          (operation.startsWith('answer.') || (operation === 'finish' && 'final_answer' in body)) &&
+          state.view.started_at &&
+          Date.now() < interviewAbsoluteDeadline(state.view);
+        if (
+          !ended(state) &&
+          deadlinePassed &&
+          !finalSubmission &&
+          interviewTimeDecision(state.view, await activeInterviewStage(tx.client, state)) ===
+            'finish'
         )
           await seal(tx, state, 'hard_deadline');
         else {
@@ -251,26 +263,18 @@ export function createInterviewsService(
     turn.answer_text = text;
     state.view.clarification = null;
   }
-  function appendAnswer(turn: InterviewTurn, addition: string) {
-    const text = [turn.answer_text, addition.trim()].filter(Boolean).join('\n');
-    if (text.length > INTERVIEW_MAX_ANSWER)
-      throw new ServiceError('unsupported_input', 400, '追加后回答超过字数上限，请缩短补充内容。');
-    if (addition.trim()) {
-      turn.answer_text = text;
-      turn.revision++;
-      turn.answered_at = new Date().toISOString();
-    }
-  }
   function waitForTimeDecision(state: InterviewState) {
     state.view.generation_id = randomUUID();
-    state.view.generation_status = state.view.turns.at(-1)?.answer_status === 'waiting' ? 'ready' : 'idle';
+    state.view.generation_status =
+      state.view.turns.at(-1)?.answer_status === 'waiting' ? 'ready' : 'idle';
     state.view.task_id = null;
     state.generationKind = null;
   }
   async function advanceAfterAnswer(tx: Transaction, state: InterviewState) {
     await cancelInterviewTasks(tx.client, state.view.id);
     if (state.retryQuestion) await seal(tx, state, 'single_retry_complete');
-    else if (Date.now() >= Date.parse(state.view.target_at!)) waitForTimeDecision(state);
+    else if (interviewTimeDecision(state.view, 'answer_complete') === 'finish')
+      await seal(tx, state, 'target_time_reached');
     else {
       const notice =
         state.snapshot?.prompt_version === INTERVIEW_V3 ||
@@ -303,6 +307,8 @@ export function createInterviewsService(
     }
   }
   async function create(identity: RequestIdentity, config: InterviewConfig, key: string) {
+    if (config.interaction_mode === 'text_fallback')
+      throw new ServiceError('unsupported_input', 400, '请选择语音或视频面试');
     if (config.interview_type === 'project_deep_dive')
       throw new ServiceError('unsupported_input', 400, '项目深挖已合入专业面和业务面，请重新选择');
     if (config.duration_minutes < 10)
@@ -392,14 +398,12 @@ export function createInterviewsService(
           '根据当场陈述展开交流',
           '结合岗位交流与收尾',
         ];
-        addQuestion(
-          state,
-          interviewOpening(
-            frozen.job_title,
-            frozen.preparation_plan?.policy ? state.view.configuration : undefined,
-          ),
-          false,
+        const opening = interviewOpening(
+          frozen.job_title,
+          frozen.preparation_plan?.policy ? state.view.configuration : undefined,
         );
+        if (frozen.preparation_plan?.opening) opening.text = frozen.preparation_plan.opening;
+        addQuestion(state, opening, false);
       }
     });
   }
@@ -432,6 +436,7 @@ export function createInterviewsService(
     )
       return { result_ref: null };
     const retrievalStarted = performance.now();
+    const feedback = reports.interviewFeedback?.(state).catch(() => []);
     const retrieval =
       (state.snapshot.prompt_version === INTERVIEW_V3 ||
         state.snapshot.runtime_version === 'graph-v1') &&
@@ -450,11 +455,23 @@ export function createInterviewsService(
               state.memory ?? null,
               state.view.turns.at(-1)?.answer_text ?? '',
               signal,
+              state.snapshot.preparation_plan?.initial_context,
             )
         : null;
+    // A busy report queue must never hold up the next question.
+    const reportFeedback = feedback
+      ? await Promise.race([
+          feedback,
+          new Promise<[]>((resolve) => {
+            const timer = setTimeout(() => resolve([]), 50);
+            timer.unref();
+          }),
+        ])
+      : [];
     let lastPreview = 0;
     const context = retrieval
       ? {
+          reportFeedback,
           queued_ms: queuedMs,
           retrieval_ms: performance.now() - retrievalStarted,
           memory: state.memory ?? null,
@@ -493,13 +510,6 @@ export function createInterviewsService(
       throw new ServiceError('invalid_model_output', 502, '追问超过预算或缺少有效回答');
     return {
       result_ref: { id: state.view.id, version: state.view.version + 1 },
-      publicationReady: (tx) =>
-        voicePublicationReady(
-          tx.client,
-          state.view.id,
-          input.generation_id,
-          state.view.turns.at(-1)!.id,
-        ),
       lock: async (tx) => {
         try {
           await loadInterview(tx.client, task.owner_id, input.interview_id, true);
@@ -519,19 +529,16 @@ export function createInterviewsService(
           return false;
         fresh.view.version++;
         if (
-          Date.now() >=
-          interviewDeadline(fresh.view.started_at!, interviewDurationMinutes(fresh.view))
+          interviewTimeDecision(fresh.view, await activeInterviewStage(tx.client, fresh)) ===
+          'finish'
         ) {
-          await seal(tx, fresh, 'hard_deadline');
-          return;
-        }
-        if (
-          input.kind !== 'clarify' &&
-          fresh.view.turns.length &&
-          Date.now() >= Date.parse(fresh.view.target_at!)
-        ) {
-          waitForTimeDecision(fresh);
-          await saveInterview(tx.client, fresh);
+          await seal(
+            tx,
+            fresh,
+            Date.now() >= Date.parse(fresh.view.deadline_at!)
+              ? 'hard_deadline'
+              : 'target_time_reached',
+          );
           return;
         }
         if (next?.action === 'clarify') {
@@ -544,12 +551,11 @@ export function createInterviewsService(
             fresh.view.turns.at(-1)?.id,
             next.clarification!,
           );
-        } else if (
-          next?.action === 'finish' ||
-          !next?.question ||
-          !addQuestion(fresh, next.question, next.action === 'follow_up')
-        ) {
+        } else if (next.action === 'finish' || !next.question) {
           await seal(tx, fresh, 'questions_complete');
+          return;
+        } else if (!addQuestion(fresh, next.question, next.action === 'follow_up')) {
+          await seal(tx, fresh, 'question_budget_reached');
           return;
         }
         if (next?.memory) fresh.memory = next.memory;
@@ -568,6 +574,11 @@ export function createInterviewsService(
     read,
     create,
     start,
+    activity: (
+      identity: RequestIdentity,
+      id: string,
+      activity: import('@interviewlab/core').InterviewActivity,
+    ) => recordInterviewActivity(database, identity, id, activity),
     prepare: (
       identity: RequestIdentity,
       id: string,
@@ -643,6 +654,8 @@ export function createInterviewsService(
       key: string,
     ) =>
       mutate(identity, id, 'patch', key, body, async (_tx, state) => {
+        if (body.configuration.interaction_mode === 'text_fallback')
+          throw new ServiceError('unsupported_input', 400, '请选择语音或视频面试');
         if (body.configuration.interview_type === 'project_deep_dive')
           throw new ServiceError(
             'unsupported_input',
@@ -663,14 +676,24 @@ export function createInterviewsService(
       }),
     extend: (identity: RequestIdentity, id: string, body: { version: number }, key: string) =>
       mutate(identity, id, 'extend', key, body, async (tx, state) => {
-        if (state.view.status !== 'in_progress' || state.retryQuestion || !state.view.target_at || Date.now() < Date.parse(state.view.target_at))
+        if (
+          state.view.status !== 'in_progress' ||
+          state.retryQuestion ||
+          !state.view.target_at ||
+          Date.now() < Date.parse(state.view.target_at)
+        )
           throw invalid('到设定时长后可以继续面试');
         await cancelInterviewTasks(tx.client, id);
         state.view.extension_minutes = (state.view.extension_minutes ?? 0) + 5;
         state.view.target_at = new Date(Date.parse(state.view.target_at) + 5 * 60000).toISOString();
-        state.view.deadline_at = new Date(Date.parse(state.view.deadline_at!) + 5 * 60000).toISOString();
+        state.view.deadline_at = new Date(
+          Date.parse(state.view.deadline_at!) + 5 * 60000,
+        ).toISOString();
         waitForTimeDecision(state);
-        if (state.view.turns.at(-1)?.answer_status === 'answered' || state.view.turns.at(-1)?.answer_status === 'skipped')
+        if (
+          state.view.turns.at(-1)?.answer_status === 'answered' ||
+          state.view.turns.at(-1)?.answer_status === 'skipped'
+        )
           await generate(tx, state, 'advance');
         await interviewEvent(tx.client, id, 'time_extended');
       }),
@@ -689,8 +712,8 @@ export function createInterviewsService(
         state.view.status = 'in_progress';
         const waiting = state.view.turns.at(-1)?.answer_status === 'waiting';
         if (!waiting) {
-          if (state.view.turns.length && Date.now() >= Date.parse(state.view.target_at!))
-            waitForTimeDecision(state);
+          if (interviewTimeDecision(state.view) === 'finish')
+            await seal(tx, state, 'target_time_reached');
           else await generate(tx, state, state.view.turns.length ? 'advance' : 'plan');
         } else {
           state.view.generation_status = 'ready';
@@ -713,53 +736,14 @@ export function createInterviewsService(
         await reports.prepare?.(tx, state);
         await advanceAfterAnswer(tx, state);
       }),
-    interruptVoice: (
-      identity: RequestIdentity,
-      id: string,
-      body: { version: number },
-      key: string,
-    ) =>
-      mutate(identity, id, 'voice-interrupt', key, body, async (tx, state) => {
-        if (
-          state.view.status !== 'in_progress' ||
-          state.view.generation_status !== 'pending' ||
-          state.view.turns.at(-1)?.answer_status !== 'answered'
-        )
-          throw invalid();
-        await cancelInterviewTasks(tx.client, id);
-        state.view.generation_id = null;
-        state.view.generation_status = 'idle';
-        state.view.task_id = null;
-        state.generationKind = null;
-        await interviewEvent(tx.client, id, 'voice_interrupt', state.view.turns.at(-1)!.id);
-      }),
-    continueVoice: (
+    recordVoiceObservation: (
       identity: RequestIdentity,
       id: string,
       turnId: string,
-      body: { version: number; text: string },
-      key: string,
-    ) =>
-      mutate(identity, id, `voice-continue.${turnId}`, key, body, async (tx, state) => {
-        const turn = state.view.turns.at(-1);
-        if (
-          state.view.status !== 'in_progress' ||
-          !['idle', 'pending', 'failed'].includes(state.view.generation_status) ||
-          (state.view.generation_status === 'pending' && turn?.input_mode !== 'voice') ||
-          turn?.id !== turnId ||
-          turn.answer_status !== 'answered'
-        )
-          throw invalid();
-        if (!body.text.trim()) {
-          if (state.view.generation_status === 'pending') throw invalid('下一题仍在生成中');
-          await advanceAfterAnswer(tx, state);
-          return;
-        }
-        appendAnswer(turn, body.text);
-        if (body.text.trim()) turn.input_mode = 'voice';
-        await reports.prepare?.(tx, state);
-        await advanceAfterAnswer(tx, state);
-      }),
+      value: VoiceCaptureObservation,
+    ) => recordVoiceObservation(database, identity, id, turnId, value),
+    readVoiceAnalysis: (identity: RequestIdentity, id: string) =>
+      readVoiceAnalysis(database, identity, id),
     async recordVoicePlayback(
       identity: RequestIdentity,
       id: string,
@@ -772,8 +756,6 @@ export function createInterviewsService(
         await interviewEvent(tx.client, id, 'voice_playback', turnId, JSON.stringify(value));
       });
     },
-    setVoiceInputActivity: (identity: RequestIdentity, id: string, activity: VoiceInputActivity) =>
-      setVoiceInputActivity(database, identity, id, activity),
     presented: (
       identity: RequestIdentity,
       id: string,
@@ -806,7 +788,11 @@ export function createInterviewsService(
     finish: (
       identity: RequestIdentity,
       id: string,
-      body: { version: number; reason: string; final_answer?: { turn_id: string; text: string } },
+      body: {
+        version: number;
+        reason: string;
+        final_answer?: { turn_id: string; text: string; input_mode?: 'text_fallback' | 'voice' };
+      },
       key: string,
     ) =>
       mutate(identity, id, 'finish', key, body, async (tx, state) => {
@@ -816,8 +802,11 @@ export function createInterviewsService(
           const turn = state.view.turns.at(-1);
           if (turn?.id === body.final_answer.turn_id && turn.answer_status === 'answered') {
             if (turn.answer_text?.trim() !== body.final_answer.text.trim())
-              appendAnswer(turn, body.final_answer.text);
-          } else answer(state, body.final_answer.turn_id, body.final_answer.text);
+              throw invalid('本题回答已经提交，不能追加或修改；可直接结束面试。');
+          } else {
+            answer(state, body.final_answer.turn_id, body.final_answer.text);
+            state.view.turns.at(-1)!.input_mode = body.final_answer.input_mode ?? 'text_fallback';
+          }
         }
         await seal(tx, state, body.reason);
       }),
@@ -839,8 +828,8 @@ export function createInterviewsService(
         } else if (body.fallback) {
           state.view.generation_id = randomUUID();
           const q = fallbackQuestion(state);
-          if (state.view.turns.length && Date.now() >= Date.parse(state.view.target_at!))
-            waitForTimeDecision(state);
+          if (interviewTimeDecision(state.view) === 'finish')
+            await seal(tx, state, 'target_time_reached');
           else if (!addQuestion(state, q, false)) await seal(tx, state, 'questions_complete');
           else {
             if (!state.view.plan.length) state.view.plan = [q.topic];
@@ -878,7 +867,10 @@ export function createInterviewsService(
         async (tx) => {
           // Lock the source so deletion cannot race creation.
           await loadInterview(tx.client, identity.owner_id, id, true);
-          const state = newInterviewState(identity.owner_id, original.view.configuration);
+          const state = newInterviewState(
+            identity.owner_id,
+            configForNewInterview(original.view.configuration),
+          );
           state.snapshot = original.snapshot;
           if (original.snapshot?.runtime_version === 'graph-v1')
             state.view.preparation = { status: 'ready', task_id: null, error_code: null };
@@ -931,7 +923,7 @@ export function createInterviewsService(
         id: string;
         owner_id: string;
       }>(`SELECT id,owner_id FROM interviews WHERE deleted_at IS NULL AND
-        status IN ('in_progress','paused') AND (started_at<=now()-(greatest(10,(configuration->>'duration_minutes')::integer)+extension_minutes+2)*interval '1 minute' OR
+        status IN ('in_progress','paused') AND (started_at<=now()-(greatest(10,(configuration->>'duration_minutes')::integer)+extension_minutes)*interval '1 minute'+interval '30 seconds' OR
         (generation_status='pending' AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=interviews.task_id AND t.status='failed' AND (t.attempts>=t.max_attempts OR t.error_code='unsupported_task_type'))))
         ORDER BY started_at LIMIT 100`);
       for (const row of rows.rows)
@@ -945,11 +937,17 @@ export function createInterviewsService(
           }
           if (ended(state)) return;
           if (
-            Date.now() >=
-            interviewDeadline(state.view.started_at!, interviewDurationMinutes(state.view))
+            interviewTimeDecision(state.view, await activeInterviewStage(tx.client, state)) ===
+            'finish'
           ) {
             state.view.version++;
-            await seal(tx, state, 'hard_deadline');
+            await seal(
+              tx,
+              state,
+              Date.now() >= Date.parse(state.view.deadline_at!)
+                ? 'hard_deadline'
+                : 'target_time_reached',
+            );
           } else if (state.view.generation_status === 'pending' && state.view.task_id) {
             const task = await tx.client.query(
               'SELECT status,attempts,max_attempts,error_code FROM tasks WHERE id=$1',

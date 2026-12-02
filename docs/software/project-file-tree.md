@@ -91,10 +91,10 @@ InterviewLab/
 │   │   │   │   │   │   └── knowledge/
 │   │   │   │   │   │       └── index.ts
 │   │   │   │   │   ├── voice/
-│   │   │   │   │   │   ├── activity.ts
 │   │   │   │   │   │   ├── routes.ts
 │   │   │   │   │   │   ├── session.ts
 │   │   │   │   │   │   └── volcengine.ts
+│   │   │   │   │   ├── activity.ts
 │   │   │   │   │   ├── api-schemas.ts
 │   │   │   │   │   ├── conversation.ts
 │   │   │   │   │   ├── db-schema.ts
@@ -173,6 +173,7 @@ InterviewLab/
 │   │   │   ├── foundation.ts
 │   │   │   ├── index.ts
 │   │   │   ├── interview-agent.ts
+│   │   │   ├── interview-lifecycle.ts
 │   │   │   ├── interview-policy.ts
 │   │   │   ├── interview-response.ts
 │   │   │   ├── knowledge.ts
@@ -262,6 +263,7 @@ InterviewLab/
 │   │   │   │   ├── entry-request.ts
 │   │   │   │   ├── flow-provider.tsx
 │   │   │   │   ├── history.tsx
+│   │   │   │   ├── interview-activity.ts
 │   │   │   │   ├── interview-notices.tsx
 │   │   │   │   ├── interview-presentation.ts
 │   │   │   │   ├── interview.tsx
@@ -289,6 +291,8 @@ InterviewLab/
 │   │   │   │   ├── stream.ts
 │   │   │   │   ├── transition-screen.css
 │   │   │   │   ├── transition-screen.tsx
+│   │   │   │   ├── use-closing-presentation.ts
+│   │   │   │   ├── use-interview-activity.ts
 │   │   │   │   ├── use-prepared-devices.ts
 │   │   │   │   └── use-question-presentation.ts
 │   │   │   ├── personal-center/
@@ -515,7 +519,7 @@ InterviewLab/
 │   │   │   ├── interviews.test.ts
 │   │   │   ├── migrations.test.ts
 │   │   │   ├── realtime.test.ts
-│   │   │   └── voice-publication.test.ts
+│   │   │   └── single-answer.test.ts
 │   │   ├── process/
 │   │   │   └── backend.test.ts
 │   │   ├── web/
@@ -526,9 +530,11 @@ InterviewLab/
 │   │   ├── agent-preview.ts
 │   │   ├── agent-workflow-live.ts
 │   │   ├── interview-policy-live.ts
+│   │   ├── interview-resilience-live.ts
 │   │   ├── knowledge-all-live.ts
 │   │   ├── knowledge-fixture.ts
 │   │   ├── model-latency.ts
+│   │   ├── report-resilience-live.ts
 │   │   ├── report-wire.ts
 │   │   ├── response-evidence-live.ts
 │   │   ├── run-database-checks.ts
@@ -546,14 +552,17 @@ InterviewLab/
 │   │   ├── feedback-coverage.test.ts
 │   │   ├── http-client.test.ts
 │   │   ├── identity-contract.test.ts
+│   │   ├── interview-activity.test.ts
 │   │   ├── interview-entry.test.ts
 │   │   ├── interview-experience.test.ts
 │   │   ├── interview-jobs-client.test.ts
+│   │   ├── interview-lifecycle.test.ts
 │   │   ├── interview-notices.test.ts
 │   │   ├── interview-participation.test.ts
 │   │   ├── interview-policy.test.ts
 │   │   ├── interview-presentation.test.ts
 │   │   ├── interview-realtime.test.ts
+│   │   ├── interview-recovery.test.ts
 │   │   ├── interview-response.test.ts
 │   │   ├── interview-setup.test.ts
 │   │   ├── model-analysis.test.ts
@@ -566,6 +575,7 @@ InterviewLab/
 │   │   ├── report-insights.test.ts
 │   │   ├── report-pages.test.ts
 │   │   ├── report-readiness.test.ts
+│   │   ├── report-resilience.test.ts
 │   │   ├── report-rubric.test.ts
 │   │   ├── report-visuals.test.ts
 │   │   ├── reports.test.ts
