@@ -12,8 +12,29 @@ export async function extractPdf(base64: string): Promise<string> {
   try {
     const info = await parser.getInfo();
     if (info.total > 30) throw new ServiceError('unsupported_input', 400, '简历请勿超过 30 页');
-    const result = await parser.getText();
-    const text = result.text.trim();
+    // PDF drawing order is not reading order: group by baseline, then read left to right.
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const document = await getDocument({ data: new Uint8Array(data) }).promise;
+    let text: string;
+    try {
+      const pages: string[] = [];
+      for (let number = 1; number <= document.numPages; number++) {
+        const page = await document.getPage(number);
+        const content = await page.getTextContent();
+        const items = content.items.filter((item): item is typeof item & {str:string;transform:number[];width:number;height:number} => 'str' in item && !!item.str.trim());
+        items.sort((a,b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4]);
+        const rows: {y:number;items:typeof items}[] = [];
+        for (const item of items) {
+          const y = item.transform[5];
+          const last = rows.at(-1);
+          if (last && Math.abs(last.y-y) <= 3) last.items.push(item);
+          else rows.push({y,items:[item]});
+        }
+        pages.push(rows.map(row => row.items.sort((a,b)=>a.transform[4]-b.transform[4]).map(item=>item.str).join(' ').replace(/[\uE000-\uF8FF]/g,'').trim()).join('\n'));
+        page.cleanup();
+      }
+      text = pages.join('\n\n').trim();
+    } finally { await document.destroy(); }
     if (!text)
       throw new ServiceError(
         'unsupported_input',
