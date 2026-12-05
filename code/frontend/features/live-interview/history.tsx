@@ -31,9 +31,6 @@ function HistoryBody() {
     <>
       <div className="workspace-heading">
         <h1>面试记录</h1>
-        <Button asChild>
-          <Link href="/interview/setup">开始 AI 面试</Link>
-        </Button>
       </div>
       <section className="library-panel">
         <div className="record-filters">
@@ -85,7 +82,7 @@ function HistoryBody() {
                 title="暂无面试记录"
                 description="选择岗位开始练习，记录会保存在当前账号中。"
                 href="/interview/setup"
-                action="开始一次文字面试"
+                action="开始模拟面试"
               />
             ) : (
               <div className="table-scroll">

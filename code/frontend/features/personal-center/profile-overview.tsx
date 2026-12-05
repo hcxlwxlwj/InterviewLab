@@ -144,7 +144,7 @@ export default function ProfileOverview() {
                     <article>
                       <span>相对较好 · 一次练习中的表现</span>
                       <h3>{labels[highest.key]}</h3>
-                      <p>{strengthSource?.explanation}</p>
+                      <p>{strengthSource?.explanation}</p><p>这一维度在当前岗位的可观察结果中相对较高。下次可以延续有效的回答方式：先说明背景和目标，再讲清个人行动、判断依据与可验证的结果。</p>
                       <Link href={'/reports/' + strengthSource?.interview_id}>
                         回看这场报告 <ArrowUpRight size={16} />
                       </Link>
@@ -160,6 +160,8 @@ export default function ProfileOverview() {
                           ? '先选择一个熟悉的问题，说明你的做法、原因和结果，再观察能力表现。'
                           : '当前维度得分接近，再用一场练习观察变化。'}
                     </p>
+                    <p>建议选取一段真实经历，用“遇到什么问题 → 为什么这样处理 → 你具体做了什么 → 结果如何”组织回答。练习后回看报告中的回答证据，检查是否解释了关键细节，并在下一场使用同一岗位继续观察。</p>
+                    <p className="muted">画像来自已生成报告中的评分与证据。相对较低代表本次更值得练习的方向，不等同于能力不足；缺少观察的维度不会被记为零分。</p>
                     <Button variant="outline" asChild>
                       <Link href={'/interview/setup?job=' + encodeURIComponent(selectedJob)}>
                         按这个岗位再练一次
