@@ -6,6 +6,7 @@ import type { Interview, InterviewReport } from '@interviewlab/core';
 import { AnalysisWaiting } from '../../code/frontend/features/live-interview/analysis';
 import {
   isReportPending,
+  reportWaitRemaining,
   reportDisplayState,
   reportRetryScope,
 } from '../../code/frontend/features/live-interview/report-progress';
@@ -90,7 +91,7 @@ test('the full-screen report gate shows real stages, focused recovery and a zero
   const interview = {
     id: 'synthetic',
     job_title: '前端',
-    configuration: { duration_minutes: 10, job: 'frontend' },
+    configuration: { duration_minutes: 10, job: 'web-frontend' },
   } as Interview;
   const view = (value: InterviewReport | null) =>
     renderToStaticMarkup(
@@ -131,4 +132,25 @@ test('the full-screen report gate shows real stages, focused recovery and a zero
   assert.match(empty, /没有提交回答/);
   assert.match(empty, /重新开始练习/);
   assert.match(view(null), /生成完整复盘/);
+});
+
+test('all interview modes share the final submission deadline through refresh and partial delivery', () => {
+  const start = Date.parse('2026-12-01T10:00:00Z');
+  for (const mode of ['text_fallback', 'realtime_voice', 'realtime_video']) {
+    const interview = {
+      configuration: { interaction_mode: mode },
+      ended_at: new Date(start).toISOString(),
+      turns: [{ answer_status: 'answered' }],
+    } as Interview;
+    const pending = report({ summary_status: 'pending', summary: null, advice_status: 'pending' });
+    assert.equal(reportWaitRemaining(interview, report(), start + 12000), 0);
+    assert.equal(reportWaitRemaining(interview, pending, start + 25000), 5000);
+    assert.equal(reportWaitRemaining(interview, pending, start + 29999), 1);
+    assert.equal(reportWaitRemaining(interview, pending, start + 30000), 0);
+    assert.equal(
+      reportWaitRemaining(interview, report({ advice_status: 'pending' }), start + 34000),
+      0,
+    );
+    assert.equal(reportWaitRemaining({ ...interview, turns: [] }, pending, start), 0);
+  }
 });

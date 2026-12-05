@@ -18,11 +18,11 @@ import { newInterviewState } from '../../code/backend/src/modules/interviews/rep
 import {
   interviewConfigSchema,
   newInterviewConfigSchema,
-} from '../../code/backend/src/modules/interviews/schemas';
-import { assertPolicyQuestion } from '../../code/backend/src/modules/interviews/question-policy';
-import { createStreamingAgent } from '../../code/backend/src/modules/interviews/streaming-agent';
-import { createModelAnalysis } from '../../code/backend/src/modules/interviews/model-analysis';
-import { createReportAnalysis } from '../../code/backend/src/modules/reports/analysis';
+} from '../../code/backend/src/modules/interviews/api-schemas';
+import { assertPolicyQuestion } from '../../code/backend/src/modules/interviews/agent/core/guardrails';
+import { createStreamingAgent } from '../../code/backend/src/modules/interviews/agent/core/tools';
+import { createModelAnalysis } from '../../code/backend/src/modules/reports/agent/core/agent';
+import { createReportAnalysis } from '../../code/backend/src/modules/reports/agent/core/tools';
 import { COMPETENCIES, catalogProfile } from '../../code/backend/src/modules/knowledge/catalog';
 import { loadConfig } from '../../code/backend/src/foundation/config';
 import { AbilityRadar } from '../../code/frontend/features/live-interview/report-charts';
@@ -33,13 +33,13 @@ import {
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
 const config = {
-  job: 'frontend',
+  job: 'web-frontend',
   career_stage: 'internship',
   interview_type: 'technical_qa',
   difficulty: '基础',
   duration_minutes: 10,
   interviewer_style: '标准',
-  interaction_mode: 'text_fallback',
+  interaction_mode: 'realtime_voice',
 } as const;
 const turn = (text: string, answer: string, index = 1, follow = 0): InterviewTurn => ({
   id: `t-${index}-${follow}`,
@@ -116,7 +116,13 @@ test('new interviews start at ten minutes and long sessions retain their time an
       limit,
     );
   }
-  assert.equal(nextQuestionPosition([turn('问题', '回答', 6)], false, 20)?.main_question_index, 7);
+  assert.equal(mainQuestionLimit(10), 10);
+  assert.equal(mainQuestionLimit(20), 14);
+  assert.equal(mainQuestionLimit(30), 18);
+  assert.equal(
+    nextQuestionPosition([turn('问题', '回答', 13)], false, 20)?.main_question_index,
+    14,
+  );
   assert.equal(interviewDeadline(started, 5) - Date.parse(started), 12 * 60000);
 });
 
@@ -166,13 +172,13 @@ test('mixed interviews reserve business and HR topics before the main-question b
     duration_minutes: 10,
   });
   state.view.target_at = new Date(Date.now() + 590000).toISOString();
-  state.view.turns = [turn('你如何理解这个任务？', '先明确目标。', 4)];
+  state.view.turns = [turn('你如何理解这个任务？', '先明确目标。', 7)];
   assert.deepEqual(interviewPacing(state.view, null).preferred_goals, [
     'business',
     'tradeoffs',
     'verification',
   ]);
-  state.view.turns = [turn('你会如何取舍？', '先保证任务完成。', 5)];
+  state.view.turns = [turn('你会如何取舍？', '先保证任务完成。', 8)];
   assert.ok(interviewPacing(state.view, null).preferred_goals.includes('availability'));
 });
 

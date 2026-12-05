@@ -18,13 +18,13 @@ import {
 } from '../../code/backend/src/modules/interviews/experience';
 import { newInterviewState } from '../../code/backend/src/modules/interviews/repository';
 import { currentKnowledgeFixture } from '../support/knowledge-fixture';
-import { createModelAnalysis } from '../../code/backend/src/modules/interviews/model-analysis';
-import { createStreamingAgent } from '../../code/backend/src/modules/interviews/streaming-agent';
+import { createModelAnalysis } from '../../code/backend/src/modules/reports/agent/core/agent';
+import { createStreamingAgent } from '../../code/backend/src/modules/interviews/agent/core/tools';
 import { loadConfig } from '../../code/backend/src/foundation/config';
 const knowledgeFixture = currentKnowledgeFixture();
 function interview(answers: string[]): Interview {
   const state = newInterviewState('controlled', {
-    job: 'frontend',
+    job: 'web-frontend',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     difficulty: '基础',

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { LIVE_TYPE_LABELS } from '@interviewlab/core';
+import { LIVE_TYPE_LABELS, isActiveQuestion, questionInterviewTypes } from '@interviewlab/core';
 import type {
   CompetencyCard,
   InterviewConfig,
@@ -7,16 +7,8 @@ import type {
   KnowledgeChunk,
   InterviewRoleContext,
 } from '@interviewlab/core';
-import {
-  JOBS,
-  CONTENT_SOURCES,
-  getJob,
-  templateJd,
-  frontendReportReference,
-  teacherAgentQuestions,
-} from '../../content/index';
+import { JOBS, CONTENT_SOURCES, getJob, templateJd } from '../../content/index';
 import { ServiceError } from '../../foundation/errors';
-import { professionalFoundations as professional } from '../../content/index';
 
 export const CATALOG_FORMAT = 'all-roles-v1';
 export const TOKENIZER_VERSION = 'catalog-terms-v1';
@@ -99,6 +91,7 @@ export function planningRoleContext(config: InterviewConfig): InterviewRoleConte
   return {
     job_id: job.id,
     job_title: job.title,
+    career_stage: config.career_stage,
     job_version: job.version,
     description: job.description,
     responsibilities: [...job.responsibilities],
@@ -142,7 +135,7 @@ export function buildCatalog(): CatalogDocument[] {
       evidence_level: 'platform_authored',
       bindings: [binding],
     });
-    for (const q of job.questions)
+    for (const q of job.questions.filter(isActiveQuestion))
       documents.push({
         id: q.id,
         kind: 'question',
@@ -150,76 +143,15 @@ export function buildCatalog(): CatalogDocument[] {
         source_refs: q.source_refs,
         text: `${q.topic}：${q.text}\n提问目的：${q.intent}\n观察方向：${q.observation_points.join('；')}\n追问线索：${q.follow_ups.join('；')}\n平台原创提问素材，不是标准答案或已验证能力证据。`,
         bindings: [
-          { ...binding, stages: q.stages, types: ['technical_qa', 'project_deep_dive', 'mixed'] },
-        ],
-      });
-  }
-  for (const { job, source, questions } of teacherAgentQuestions) {
-    if (!getJob(job)?.stages.includes('campus'))
-      throw new Error(`Teacher question set targets an unavailable campus role: ${job}`);
-    for (const q of questions) {
-      const experience = q.number.startsWith('A');
-      const scenario =
-        (source.id === 'teacher-issue-12' && q.number.startsWith('C')) ||
-        (source.id === 'teacher-issue-14' && /^[C-F]/.test(q.number));
-      documents.push({
-        id: `${source.id}-${q.number.toLowerCase()}-v1`,
-        kind: 'question',
-        evidence_level: 'source_summary',
-        source_refs: [source.id],
-        text: `${q.topic}（${q.difficulty}）\n题目：${q.text}${
-          q.notes ? `\n面试官参考（用于追问，不向候选人提示）：\n${q.notes}` : ''
-        }`,
-        bindings: [
           {
-            job,
-            stages: ['campus'],
-            types: [
-              experience ? 'project_deep_dive' : scenario ? 'business_scenario' : 'technical_qa',
-              'mixed',
-            ],
-            goals: experience
-              ? ['contribution', 'motivation', 'verification']
-              : scenario
-                ? ['business', 'tradeoffs', 'verification']
-                : ['understanding', 'tradeoffs', 'verification'],
+            ...binding,
+            stages: q.stages,
+            types: questionInterviewTypes(q),
+            goals: q.competencies?.length ? [...q.competencies] : binding.goals,
           },
         ],
       });
-    }
   }
-  for (const card of professional)
-    documents.push({
-      id: card.id,
-      kind: 'professional',
-      text: `${card.title}：${card.summary}\n适用边界：${card.boundary}`,
-      source_refs: [card.id],
-      evidence_level: 'source_summary',
-      bindings: JOBS.filter((j) => j.category_id === card.family).map((j) => ({
-        job: j.id,
-        stages: j.stages,
-        types: ['technical_qa', 'project_deep_dive', 'business_scenario', 'mixed'],
-        goals: ['understanding', 'verification', 'tradeoffs'],
-      })),
-    });
-  for (const card of frontendReportReference.cards)
-    documents.push({
-      id: card.id,
-      kind: 'evaluation_reference',
-      evidence_level: 'platform_authored',
-      text: `${card.title}：${card.key_points.join('；')}。边界：${card.boundary}。平台参考草案，未经专家校准。`,
-      source_refs: CONTENT_SOURCES.filter((source) => card.source_urls.includes(source.url)).map(
-        (source) => source.id,
-      ),
-      bindings: [
-        {
-          job: 'frontend',
-          stages: ['internship'],
-          types: allTypes,
-          goals: ['understanding', 'verification'],
-        },
-      ],
-    });
   documents.push({
     id: 'interview-method-evidence-v1',
     kind: 'interview_method',
@@ -245,7 +177,7 @@ export function catalogManifest(documents = buildCatalog()) {
     reviewed_at: j.reviewed_at,
     review_due_at: j.review_due_at,
     source_refs: j.source_refs,
-    question_ids: j.questions.map((q) => q.id),
+    question_ids: j.questions.filter(isActiveQuestion).map((q) => q.id),
   }));
   return {
     format: CATALOG_FORMAT,
@@ -266,30 +198,9 @@ export function catalogManifest(documents = buildCatalog()) {
     coverage: [...new Set(JOBS.map((j) => j.category_id))].map((family) => ({
       family,
       jobs: JOBS.filter((j) => j.category_id === family).length,
-      professional_cards: professional.filter((c) => c.family === family).length,
-      limitation: '基础资料摘要，非细分岗位完整知识体系；未经专家校准',
+      templates: JOBS.filter((j) => j.category_id === family).map((j) => j.id),
+      limitation: 'v3 岗位模板覆盖8个一级大类，模板内容为平台原创整理，未经企业在职人员校准。',
     })),
   };
 }
-export const professionalSources = professional.map((c) => ({
-  id: c.id,
-  title: c.title,
-  url: c.url,
-  publisher: c.publisher,
-  kind: 'official_documentation' as const,
-  usage: 'reference_only' as const,
-  verification: 'page_read' as const,
-  acquired_at: '2026-11-04',
-  reviewed_at: '2026-11-04',
-  notes: '官方资料的团队摘要；页面核对不等于专家审核或完整岗位覆盖。',
-}));
-const teacherSources = teacherAgentQuestions.map(({ source }) => ({
-  ...source,
-  kind: 'course_feedback' as const,
-  usage: 'reference_only' as const,
-  verification: 'page_read' as const,
-  acquired_at: '2026-11-10',
-  reviewed_at: '2026-11-10',
-  notes: '课程反馈中的模拟题与追问参考，未作为统一评分标准校准。',
-}));
-export const catalogSources = [...CONTENT_SOURCES, ...professionalSources, ...teacherSources];
+export const catalogSources = CONTENT_SOURCES;

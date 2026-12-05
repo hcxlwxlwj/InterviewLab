@@ -32,13 +32,11 @@ export function TotalScore({ score, coverage = 100 }: { score: number | null; co
       </div>
       <div>
         <b>综合得分</b>
-        <small>
-          {score === null
-            ? '本场回答不足以形成综合评分'
-            : coverage < 100
-              ? `部分参考分 · 已评价权重 ${coverage}/100`
-              : 'AI 参考 · 未经人工校准'}
-        </small>
+        {score === null ? (
+          <small>本场回答不足以形成综合评分</small>
+        ) : coverage < 100 && (
+          <small>部分参考分 · 已评价权重 {coverage}/100</small>
+        )}
       </div>
     </div>
   );
@@ -62,6 +60,10 @@ export function ReportDistribution({ report }: { report: InterviewReport }) {
   );
 }
 
+function formatAbilityScore(score: number | null) {
+  return score === null ? '尚未生成' : Number(score.toFixed(1)).toString();
+}
+
 export function AbilityRadar({
   feedback,
   pending = false,
@@ -75,7 +77,6 @@ export function AbilityRadar({
     return (
       <div className="radar-pending" role="status">
         <strong>能力画像正在整理</strong>
-        <p>先分析回答，再生成六维评分。尚未生成评分不代表没有观察到能力。</p>
       </div>
     );
   const dimensions = Object.fromEntries(
@@ -95,7 +96,7 @@ export function AbilityRadar({
         {entries.map(([key, d]) => (
           <div key={key}>
             <span>{labels[key]}</span>
-            <strong>{Math.round(d.score!)} / 100</strong>
+            <strong>{formatAbilityScore(d.score)} / 100</strong>
             <meter min={0} max={100} value={d.score!} aria-label={labels[key]} />
           </div>
         ))}
@@ -114,7 +115,7 @@ export function AbilityRadar({
         className="ability-radar"
         viewBox="0 0 440 410"
         role="img"
-        aria-label={`能力雷达图：${entries.map(([key, d]) => `${labels[key]}${d.score === null ? '尚未生成' : `${d.score} 分`}`).join('，')}`}
+        aria-label={`能力雷达图：${entries.map(([key, d]) => `${labels[key]}${d.score === null ? '尚未生成' : `${formatAbilityScore(d.score)} 分`}`).join('，')}`}
       >
         {[25, 50, 75, 100].map((level) => (
           <polygon
@@ -166,18 +167,17 @@ export function AbilityRadar({
             <text key={key} x={x} y={y} textAnchor="middle" dominantBaseline="middle">
               {labels[key]}
               <tspan x={x} dy="24" className="radar-label-score">
-                {d.score ?? '尚未生成'}
+                {formatAbilityScore(d.score)}
               </tspan>
             </text>
           );
         })}
       </svg>
-      <p className="radar-caption">评分反映本场回答的展示情况</p>
       <div className="ability-chips">
         {entries.map(([key, d]) => (
           <div key={key}>
             <span>{labels[key]}</span>
-            <strong>{d.score ?? '尚未生成'}</strong>
+            <strong>{formatAbilityScore(d.score)}</strong>
           </div>
         ))}
       </div>
@@ -219,7 +219,6 @@ export function QuestionCoverage({
   return (
     <section className="panel question-coverage">
       <h2>逐题表现</h2>
-      <p className="question-score-caption">点击题目，查看分析与重练</p>
       <div className="question-score-list" role="group" aria-label="按题目查看分析详情">
         {groups.map((turn) => {
           const evaluation = evaluations.find(
@@ -306,7 +305,7 @@ export function FeedbackScoreTable({ report }: { report: InterviewReport }) {
                         <summary>查看评分依据</summary>
                         {a.evidence_refs.map((r, i) => (
                           <blockquote key={i}>
-                            回答 v{r.revision}：“{r.quote}”
+                            “{r.quote}”
                           </blockquote>
                         ))}
                       </details>
@@ -322,10 +321,6 @@ export function FeedbackScoreTable({ report }: { report: InterviewReport }) {
         {total.score === null
           ? `暂无已评价维度，暂不计算综合分。`
           : `综合参考分 ${total.score} / 100${total.coverage < 100 ? `（按已评价权重 ${total.coverage}/100 归一化）` : ''}`}
-      </p>
-      <p className="radar-caption">
-        维度分按百分制绘图，按 25 / 25 / 25 / 15 / 5 / 5
-        加权。专业、业务、综合面保留六维；HR仅按已考察维度计分。AI 参考评分不代表招聘结论。
       </p>
     </section>
   );

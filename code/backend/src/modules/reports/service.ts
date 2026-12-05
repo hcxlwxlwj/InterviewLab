@@ -1,3 +1,8 @@
+import {
+  buildDeliveryFeedback,
+  type VoiceAnalysisReport,
+  type VideoAnalysisReport,
+} from '@interviewlab/core';
 import { randomUUID } from 'node:crypto';
 import type {
   InterviewReport,
@@ -9,37 +14,99 @@ import type { Database, Transaction } from '../../database/connection';
 import { inputDigest, withIdempotency } from '../../foundation/idempotency';
 import { ServiceError } from '../../foundation/errors';
 import { enqueueTask, type TaskRow } from '../../tasks/service';
+import { observeSpeechExpression } from './speech-expression';
 import type { TaskHandler } from '../../tasks/runner';
-import type { InterviewAgent } from '../interviews/model-analysis';
-import {
-  assertEvaluation,
-  assertSummary,
-  reuseSingleQuestionSummary,
-  REPORT_PROMPT_VERSION,
-  REPORT_SCHEMA_VERSION,
-} from './analysis';
+import type { ReportAnalysis } from './agent/core/tools';
+import { assertEvaluation, assertSummary } from './agent/core/guardrails';
+import { reuseSingleQuestionSummary } from './agent/core/tools';
+import { REPORT_PROMPT_VERSION, REPORT_SCHEMA_VERSION } from './agent/core/guardrails';
 import { aggregateReport, emptyReport, evaluationDigest, taskSettled } from './aggregate';
 import type { InterviewState } from '../interviews/repository';
 import { interviewInputDigest, type LiveInterviewsService } from '../interviews/service';
 import * as repository from './repository';
 
+type ReportSynthesisInput = {
+  interview_id: string;
+  report_id: string;
+  report_version: number;
+  input_digest: string;
+  evaluations_digest: string;
+};
+
+async function enqueueReportSynthesis(
+  tx: Transaction,
+  state: InterviewState,
+  report: InterviewReport,
+  type: 'reports.advice.v1' | 'reports.summarize.v1',
+) {
+  const digest = evaluationDigest(report.evaluations);
+  const task = await enqueueTask(tx, {
+    owner_id: state.owner,
+    type,
+    key: `${report.id}:${report.version}:${digest}`,
+    input: {
+      interview_id: state.view.id,
+      report_id: report.id,
+      report_version: report.version,
+      input_digest: interviewInputDigest(state),
+      evaluations_digest: digest,
+    },
+  });
+  return { task, digest };
+}
+
 export function createReportsService(
   database: Database,
   interviews: LiveInterviewsService,
-  agent: InterviewAgent,
+  agent: Omit<ReportAnalysis, 'suggest'> & {
+    suggest?: ReportAnalysis['suggest'];
+    compare(
+      input: InterviewComparison,
+      signal: AbortSignal,
+      repair: boolean,
+      context?: { runtime_version?: string; model: string },
+    ): Promise<Pick<InterviewComparison, 'changes' | 'remaining_gaps' | 'limitations'>>;
+  },
+  media?: { readVideo: (identity: RequestIdentity, id: string) => Promise<VideoAnalysisReport> },
 ) {
+  async function deliveryFeedback(
+    identity: RequestIdentity,
+    id: string,
+    voice?: VoiceAnalysisReport,
+    evaluations?: InterviewReport['evaluations'],
+  ) {
+    const interview = await interviews.read(identity, id);
+    const [audio, video] = await Promise.all([
+      voice ?? interviews.readVoiceAnalysis(identity, id),
+      media?.readVideo(identity, id),
+    ]);
+    if (!evaluations && ['completed', 'failed'].includes(interview.status)) {
+      const row = await repository.reportByInterview(database.pool, identity.owner_id, id);
+      evaluations = row?.result
+        ? aggregateReport(
+            await interviews.readReportState(identity, id),
+            {
+              ...row.result,
+              version: row.version,
+              status: row.status as InterviewReport['status'],
+            },
+            await repository.evaluationRows(database.pool, row.id),
+          ).evaluations
+        : [];
+    }
+    return buildDeliveryFeedback(interview, audio, video, evaluations);
+  }
   function evaluationContext(state: InterviewState, turn: InterviewState['view']['turns'][number]) {
     const group = state.view.turns.filter(
       (t) => t.main_question_index === turn.main_question_index,
     );
+    const earlier = group.filter(
+      (t) => t.follow_up_index < turn.follow_up_index && t.answer_status === 'answered',
+    );
     return {
-      earlier_turns: group.filter(
-        (t) => t.follow_up_index < turn.follow_up_index && t.answer_status === 'answered',
-      ),
+      earlier_turns: earlier,
       main_question: group.find((t) => t.follow_up_index === 0)?.text ?? turn.text,
-      earlier_answers: group
-        .filter((t) => t.follow_up_index < turn.follow_up_index && t.answer_status === 'answered')
-        .map((t) => ({ question: t.text, answer: t.answer_text! })),
+      earlier_answers: earlier.map((t) => ({ question: t.text, answer: t.answer_text! })),
     };
   }
   function turnDigest(state: InterviewState, turn: InterviewState['view']['turns'][number]) {
@@ -153,7 +220,18 @@ export function createReportsService(
       { ...row.result, version: row.version, status: row.status as InterviewReport['status'] },
       await repository.evaluationRows(database.pool, row.id),
     );
+    if (
+      state.view.configuration.interaction_mode !== 'text_fallback' ||
+      state.view.turns.some((t) => t.input_mode === 'voice')
+    )
+      report.voice_analysis = await interviews.readVoiceAnalysis(identity, interviewId);
     // Original report is immutable after practice; GET never triggers regeneration.
+    report.delivery_feedback = await deliveryFeedback(
+      identity,
+      interviewId,
+      report.voice_analysis,
+      report.evaluations,
+    );
     report.needs_refresh = false;
     report.practice_history = [];
     const rootId = state.view.parent_interview_id ?? interviewId;
@@ -214,10 +292,11 @@ export function createReportsService(
         report.advice_status = 'failed';
     }
     if (row.summary_task_id) report.task_ids.push(row.summary_task_id);
+    report.speech_expression = observeSpeechExpression(state.view.turns);
     return report;
   }
   async function queueAdvice(tx: Transaction, state: InterviewState, report: InterviewReport) {
-    if (!agent.suggest || report.advice_task_id || !report.evaluations.length) return;
+    if (!agent.suggest || report.advice_status === 'ready' || report.advice_task_id || !report.evaluations.length) return;
     if (
       report.evaluations.every(
         (e) =>
@@ -226,19 +305,7 @@ export function createReportsService(
       )
     )
       return;
-    const digest = evaluationDigest(report.evaluations);
-    const task = await enqueueTask(tx, {
-      owner_id: state.owner,
-      type: 'reports.advice.v1',
-      key: `${report.id}:${report.version}:${digest}`,
-      input: {
-        interview_id: state.view.id,
-        report_id: report.id,
-        report_version: report.version,
-        input_digest: interviewInputDigest(state),
-        evaluations_digest: digest,
-      },
-    });
+    const { task } = await enqueueReportSynthesis(tx, state, report, 'reports.advice.v1');
     report.advice_task_id = task.id;
     report.advice_status = 'pending';
   }
@@ -265,19 +332,12 @@ export function createReportsService(
       report.status = 'ready';
       return;
     }
-    const digest = evaluationDigest(report.evaluations);
-    const task = await enqueueTask(tx, {
-      owner_id: state.owner,
-      type: 'reports.summarize.v1',
-      key: `${report.id}:${report.version}:${digest}`,
-      input: {
-        interview_id: state.view.id,
-        report_id: report.id,
-        report_version: report.version,
-        input_digest: interviewInputDigest(state),
-        evaluations_digest: digest,
-      },
-    });
+    const { task, digest } = await enqueueReportSynthesis(
+      tx,
+      state,
+      report,
+      'reports.summarize.v1',
+    );
     await repository.setSummaryTask(tx.client, report.id, task.id, digest);
     report.summary_status = 'pending';
     report.status = 'generating';
@@ -305,6 +365,15 @@ export function createReportsService(
     retryId: string,
   ) {
     for (const id of [originalId, retryId].sort()) await interviews.lock(tx, identity, id);
+  }
+  async function lockReportInterview(tx: Transaction, identity: RequestIdentity, id: string) {
+    try {
+      await interviews.lock(tx, identity, id);
+      return true;
+    } catch (error) {
+      if (error instanceof ServiceError && error.statusCode === 404) return false;
+      throw error;
+    }
   }
   async function getComparison(
     identity: RequestIdentity,
@@ -354,19 +423,10 @@ export function createReportsService(
     );
     if (!active || active.id !== input.report_id || active.version !== input.report_version)
       return { result_ref: null };
-    const group = state.view.turns.filter(
-      (t) => t.main_question_index === turn.main_question_index,
-    );
     const value = await agent.evaluate(turn, state.snapshot!, signal, task.attempts > 1, {
+      ...evaluationContext(state, turn),
       retrieval: state.retrievals?.[turn.id],
       scoring_rubric_version: input.scoring_rubric_version,
-      earlier_turns: group.filter(
-        (t) => t.follow_up_index < turn.follow_up_index && t.answer_status === 'answered',
-      ),
-      main_question: group.find((t) => t.follow_up_index === 0)?.text ?? turn.text,
-      earlier_answers: group
-        .filter((t) => t.follow_up_index < turn.follow_up_index && t.answer_status === 'answered')
-        .map((t) => ({ question: t.text, answer: t.answer_text! })),
     });
     const related = state.snapshot!.knowledge.questions.filter(
       (q) => q.id === turn.knowledge_question_id || q.topic === turn.topic,
@@ -382,15 +442,7 @@ export function createReportsService(
     );
     return {
       result_ref: { id: input.report_id, version: input.report_version },
-      lock: async (tx) => {
-        try {
-          await interviews.lock(tx, identity, input.interview_id);
-          return true;
-        } catch (e) {
-          if (e instanceof ServiceError && e.statusCode === 404) return false;
-          throw e;
-        }
-      },
+      lock: (tx) => lockReportInterview(tx, identity, input.interview_id),
       commit: async (tx) => {
         await interviews.lock(tx, identity, input.interview_id);
         const fresh = await interviews.readReportState(identity, input.interview_id, tx);
@@ -438,13 +490,7 @@ export function createReportsService(
     };
   };
   const advice: TaskHandler = async (task, signal) => {
-    const input = task.payload as {
-      interview_id: string;
-      report_id: string;
-      report_version: number;
-      input_digest: string;
-      evaluations_digest: string;
-    };
+    const input = task.payload as ReportSynthesisInput;
     const identity = { owner_id: task.owner_id, roles: [] };
     const state = await interviews.readFinalized(identity, input.interview_id);
     const row = await repository.reportByInterview(
@@ -475,15 +521,7 @@ export function createReportsService(
     );
     return {
       result_ref: { id: row.id, version: row.version },
-      lock: async (tx) => {
-        try {
-          await interviews.lock(tx, identity, input.interview_id);
-          return true;
-        } catch (e) {
-          if (e instanceof ServiceError && e.statusCode === 404) return false;
-          throw e;
-        }
-      },
+      lock: (tx) => lockReportInterview(tx, identity, input.interview_id),
       commit: async (tx) => {
         const fresh = await interviews.readReportState(identity, input.interview_id, tx);
         const current = await repository.reportByInterview(
@@ -512,13 +550,7 @@ export function createReportsService(
     };
   };
   const summarize: TaskHandler = async (task, signal) => {
-    const input = task.payload as {
-      interview_id: string;
-      report_id: string;
-      report_version: number;
-      input_digest: string;
-      evaluations_digest: string;
-    };
+    const input = task.payload as ReportSynthesisInput;
     const identity = { owner_id: task.owner_id, roles: [] };
     const state = await interviews.readReportState(identity, input.interview_id);
     const row = await repository.reportByInterview(
@@ -559,14 +591,7 @@ export function createReportsService(
     });
     return {
       result_ref: { id: row.id, version: row.version },
-      lock: async (tx) => {
-        try {
-          await interviews.lock(tx, identity, input.interview_id);
-        } catch (e) {
-          if (e instanceof ServiceError && e.statusCode === 404) return false;
-          throw e;
-        }
-      },
+      lock: (tx) => lockReportInterview(tx, identity, input.interview_id),
       commit: async (tx) => {
         await interviews.lock(tx, identity, input.interview_id);
         const fresh = await interviews.readReportState(identity, input.interview_id, tx);
@@ -599,7 +624,7 @@ export function createReportsService(
           ...value,
           limitations: [
             ...new Set([
-              '仅依据本次文字回答；经历事实来自用户陈述，未经独立核验。',
+              '依据本次已提交的回答；经历事实来自用户当场陈述。',
               ...(next.is_partial
                 ? ['本场或部分题目分析不完整，总结仅覆盖已成功分析的回答。']
                 : []),
@@ -674,6 +699,42 @@ export function createReportsService(
       repository.eraseReports(tx.client, owner, id),
     get,
     prepare,
+    async interviewFeedback(state: InterviewState) {
+      const values = await repository.completedInterviewEvaluations(
+        database.pool,
+        state.owner,
+        state.view.id,
+      );
+      return state.view.turns.flatMap((turn) => {
+        const evaluation = values.find(
+          (e) => e.turn_id === turn.id && e.revision === turn.revision,
+        );
+        if (!evaluation || turn.answer_status !== 'answered') return [];
+        const assessment = evaluation.response_assessments?.find(
+          (a) => a.turn_id === turn.id && a.revision === turn.revision,
+        );
+        if (!assessment) return [];
+        const gap = evaluation.gaps.find((g) =>
+          g.evidence_refs.some((ref) => ref.turn_id === turn.id && ref.revision === turn.revision),
+        );
+        const evidence =
+          gap?.evidence_refs ??
+          evaluation.feedback_assessments?.flatMap((a) => a.evidence_refs) ??
+          [];
+        const quote = evidence.find(
+          (ref) => ref.turn_id === turn.id && ref.revision === turn.revision,
+        )?.quote;
+        return [
+          {
+            turn_id: turn.id,
+            revision: turn.revision,
+            dimensions: assessment.question_scope.dimensions,
+            ...(gap && quote ? { gap: gap.text } : {}),
+            ...(quote ? { quote: quote.slice(0, 150) } : {}),
+          },
+        ];
+      });
+    },
     async isEvaluationCancelled(task: Readonly<TaskRow>) {
       const input = task.payload as {
         interview_id: string;
@@ -706,6 +767,7 @@ export function createReportsService(
       );
     },
     getComparison,
+    deliveryFeedback,
     async request(identity: RequestIdentity, id: string, body: ReportRequest, key: string) {
       await withIdempotency(
         database,
@@ -757,12 +819,13 @@ export function createReportsService(
             if (report.summary_status === 'ready' || !report.evaluations.length) return { id };
           } else if (!report.missing_turn_ids.length && row.status !== 'failed') return { id };
           const version = row.version + 1;
+          const keepAdvice = body.scope === 'summary' && report.advice_status === 'ready';
           const next = {
             ...report,
             version,
-            advice_task_id: undefined,
-            advice_status: undefined,
-            next_steps: undefined,
+            advice_task_id: keepAdvice ? report.advice_task_id : undefined,
+            advice_status: keepAdvice ? report.advice_status : undefined,
+            next_steps: keepAdvice ? report.next_steps : undefined,
             summary: null,
             summary_status: 'pending' as const,
             status: 'pending' as const,

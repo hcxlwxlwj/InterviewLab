@@ -12,11 +12,11 @@ import { loadConfig } from '../../../code/backend/src/foundation/config';
 import { createDatabase } from '../../../code/backend/src/database/connection';
 import { migrateDatabase } from '../../../code/backend/src/database/migrate';
 import { createInterviewRuntime } from '../../../code/backend/src/modules/interview-runtime';
-import { createInterviewAgent } from '../../../code/backend/src/modules/interviews/agent';
-import { createWorkflowModels } from '../../../code/backend/src/modules/interviews/workflow-models';
+import { createAgentRuntime } from '../../../code/backend/src/modules/agent-runtime';
+import { createWorkflowModels } from '../../../code/backend/src/modules/interviews/agent/core/planner';
 import { simpleResume } from '../../../code/backend/src/modules/interviews/preparation';
 import { runTask, TaskDeliveryError } from '../../../code/backend/src/tasks/runner';
-import type { WorkflowModels } from '../../../code/backend/src/modules/interviews/workflow-models';
+import type { WorkflowModels } from '../../../code/backend/src/modules/interviews/agent/core/planner';
 import { buildApp } from '../../../code/backend/src/server/app';
 
 dotenv({ quiet: true });
@@ -32,13 +32,13 @@ const config = loadConfig({
 const db = createDatabase(config);
 const identity = { owner_id: 'workflow-synthetic-owner', roles: [] };
 const configuration: InterviewConfig = {
-  job: 'backend',
+  job: 'backend-general',
   career_stage: 'internship',
   interview_type: 'business_scenario',
   difficulty: '基础',
   duration_minutes: 10,
   interviewer_style: '标准',
-  interaction_mode: 'text_fallback',
+  interaction_mode: 'realtime_voice',
 };
 const materialInput = {
   kind: 'resume' as const,
@@ -53,7 +53,7 @@ const materialInput = {
 };
 const runtimes: ReturnType<typeof createInterviewRuntime>[] = [];
 function runtime(overrides: Partial<WorkflowModels> = {}, runtimeConfig = config) {
-  const agent = createInterviewAgent(
+  const agent = createAgentRuntime(
     runtimeConfig,
     () => {},
     async () => {
@@ -104,8 +104,8 @@ after(async () => {
   await db.close();
 });
 
-test('three modes wait for versioned resume analysis and preparation without starting timers, then share the same start gate', async () => {
-  for (const mode of ['text_fallback', 'realtime_voice', 'realtime_video'] as const) {
+test('voice and video wait for versioned resume analysis and preparation without starting timers, then share the same start gate', async () => {
+  for (const mode of ['realtime_voice', 'realtime_video'] as const) {
     const rt = runtime(),
       m = await rt.materials.save(identity.owner_id, materialInput);
     const cfg = {

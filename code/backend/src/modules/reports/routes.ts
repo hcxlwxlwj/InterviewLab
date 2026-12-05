@@ -1,10 +1,11 @@
+import { deliveryFeedbackSchema } from './delivery-schema';
 import type { ReportRequest } from '@interviewlab/core';
-import { reportSchema, reportRequestBody } from './schemas';
+import { reportSchema, reportRequestBody } from './api-schemas';
 import { z } from 'zod';
 import type { BackendModule } from '../contracts';
 import type { LiveReportsService } from './service';
 import { idParams, privateErrors, writeHeaders } from '../interviews/routes';
-import { comparisonBody, comparisonSchema, versionBody } from '../interviews/schemas';
+import { comparisonBody, comparisonSchema, versionBody } from '../interviews/api-schemas';
 import { ServiceError } from '../../foundation/errors';
 
 export function reportsModule(service?: LiveReportsService): BackendModule {
@@ -18,6 +19,18 @@ export function reportsModule(service?: LiveReportsService): BackendModule {
         if (!service) throw new ServiceError('capability_unavailable', 501, '报告数据库尚未接入');
         return service;
       };
+      app.get<{ Params: { id: string } }>(
+        '/interviews/:id/delivery-feedback',
+        {
+          schema: {
+            tags: ['reports'],
+            params: idParams,
+            response: { 200: deliveryFeedbackSchema, ...privateErrors },
+          },
+        },
+        async (request) =>
+          ready().deliveryFeedback(await context.requireIdentity(request), request.params.id),
+      );
       app.get<{ Params: { id: string } }>(
         '/interviews/:id/report',
         {

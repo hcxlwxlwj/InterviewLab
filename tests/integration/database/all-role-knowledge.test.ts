@@ -84,16 +84,16 @@ test(
           "SELECT count(DISTINCT job)::int AS jobs FROM knowledge_v2_bindings WHERE release='all-roles-controlled-v1'",
         )
       ).rows[0];
-      assert.equal(counts.jobs, 1000);
+      assert.equal(counts.jobs, 92);
       assert.equal(
         (
           await pool.query(
             "SELECT count(DISTINCT card_id)::int AS n FROM knowledge_v2_chunks WHERE kind='question'",
           )
         ).rows[0].n,
-        8098,
+        736,
       );
-      assert.ok(embeddingRequests < 2000, 'embedding is batched and hash deduplicated');
+      assert.ok(embeddingRequests < 200, 'embedding is batched and hash deduplicated');
       assert.equal(
         (
           await pool.query(
@@ -127,20 +127,23 @@ test(
             };
             const k = await knowledge.read(c);
             assert.equal(k.content_version, 'all-roles-controlled-v1');
-            knowledge.prefetch(c, k);
-            const found = await knowledge.context(c, k, null, '', new AbortController().signal);
+            const prepared = await knowledge.prepareContext!(c, k);
+            const found = await knowledge.context(c, k, null, '', new AbortController().signal, structuredClone(prepared));
+            assert.deepEqual(found.chunks, prepared.chunks);
             assert.ok(found.chunks.length);
             for (const chunk of found.chunks) {
               assert.ok(
                 (
                   await pool.query(
-                    'SELECT 1 FROM knowledge_v2_bindings WHERE release=$1 AND chunk_id=$2 AND job=$3',
-                    [k.content_version, chunk.id, job.id],
+                    'SELECT 1 FROM knowledge_v2_bindings WHERE release=$1 AND chunk_id=$2 AND job=$3 AND $4=ANY(stages) AND $5=ANY(types)',
+                    [k.content_version, chunk.id, job.id, c.career_stage, type],
                   )
                 ).rowCount,
               );
+              assert.ok(chunk.types?.includes(type));
+              assert.notEqual(chunk.kind, 'evaluation_reference');
               if (type === 'hr')
-                assert.ok(['job_profile', 'interview_method'].includes(chunk.kind!));
+                assert.ok(['job_profile', 'interview_method', 'question'].includes(chunk.kind!));
             }
           }
         }
@@ -195,7 +198,7 @@ test(
           await pool.query(
             "SELECT count(*)::int AS n FROM knowledge_v2_chunks WHERE release='all-roles-controlled-v1'",
           )
-        ).rows[0].n > 9000,
+        ).rows[0].n > 800,
         true,
       );
     } finally {

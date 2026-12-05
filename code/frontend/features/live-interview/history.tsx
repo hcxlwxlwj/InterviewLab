@@ -80,7 +80,6 @@ function HistoryBody() {
             {!resource.value.items.length ? (
               <EmptyState
                 title="暂无面试记录"
-                description="选择岗位开始练习，记录会保存在当前账号中。"
                 href="/interview/setup"
                 action="开始模拟面试"
               />

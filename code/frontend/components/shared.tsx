@@ -60,7 +60,6 @@ export function Header() {
           </Link>
         </nav>
         <div className="header-actions">
-          <span className="badge badge-yellow">文字面试 Beta</span>
           <AccountControls />
           <Link href="/me" className="user-link">
             <UserRound size={17} />
@@ -85,8 +84,6 @@ export function Footer() {
     <footer className="site-footer">
       <div className="container footer-inner">
         <Brand />
-        <p>每一次练习，都从自己的经历出发。</p>
-        <span>真实文字面试 · 记录归属当前账号</span>
       </div>
     </footer>
   );
@@ -104,28 +101,18 @@ export function Breadcrumb({ items }: { items: string[] }) {
     </div>
   );
 }
-export function JobIcon({ job, size = 24 }: { job: string; size?: number }) {
-  const Icon =
-    job === 'frontend'
-      ? Code2
-      : ['backend', 'python', 'golang', 'database', 'data-warehouse', 'data-engineering'].includes(
-            job,
-          )
-        ? Database
-        : [
-              'algorithm',
-              'llm-app',
-              'llm-training',
-              'nlp',
-              'cv',
-              'speech',
-              'recommendation',
-              'ai-infra',
-              'ai-product',
-              'data-analysis',
-            ].includes(job)
-          ? BarChart3
-          : FlaskConical;
+const CATEGORY_ICONS: Record<string, typeof Code2> = {
+  'frontend-client': Code2,
+  'tech-delivery': Code2,
+  'backend-systems': Database,
+  'business-algorithm-data': Database,
+  'infra-security': Database,
+  'ai-models': BarChart3,
+  'quality-testing': FlaskConical,
+  'embedded-hardware-robotics': FlaskConical,
+};
+export function JobIcon({ category, size = 24 }: { category: string; size?: number }) {
+  const Icon = CATEGORY_ICONS[category] ?? FlaskConical;
   return <Icon size={size} />;
 }
 export function EmptyState({
@@ -135,7 +122,7 @@ export function EmptyState({
   action,
 }: {
   title: string;
-  description: string;
+  description?: string;
   href?: string;
   action?: string;
 }) {
@@ -145,7 +132,7 @@ export function EmptyState({
         <BarChart3 size={28} />
       </div>
       <h2>{title}</h2>
-      <p>{description}</p>
+      {description && <p>{description}</p>}
       {href && (
         <Button asChild>
           <Link href={href}>

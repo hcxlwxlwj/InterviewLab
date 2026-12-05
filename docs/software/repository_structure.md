@@ -1,101 +1,62 @@
-# 工程目录与职责
+# 工程目录与文件职责
 
-更新：2026-10-25。当前账号、材料、全岗位面试、报告与异步任务已接入，旧演示执行链已清退。产品架构见[总体架构](architecture.md)。
+本页说明当前代码归属；完整清单见[项目文件树](project-file-tree.md)。运行方法见[开发指南](development.md)，系统边界见[总体架构](architecture.md)，Agent 五部分及带注解目录见[Agent 组成与代码规范](agent-components.md)，工作流见[面试智能体架构](interview-agent-implementation.md)。
 
-## 与课程模板的对应
-
-参考 [IntelligentSWEPractice 的课程成果结构](https://github.com/bettermorn/IntelligentSWEPractice#课程成果)，顶层收拢为 `.github`、`code`、`docs` 和课程要求的 `tests`。根目录保留 README 以及运行必需的 npm、TypeScript、Git 配置。
+仓库沿用课程模板的 `docs/requirements`、`docs/algorithm`、`docs/software`、`docs/mgmt`、`docs/retrospection`、`code/backend`、`code/frontend`、`code/core_engine` 和 `tests`。用户测试入口是 [InterviewLab 交叉用户测试](../../tests/interviewlab_demo_user_test.md)，当前状态为待执行；目录存在不代表用户测试已经完成。
 
 ```text
 InterviewLab/
-├── .github/
-│   ├── workflows/          # 自动检查
-│   └── scripts/            # 内容、依赖和文档检查
 ├── code/
-│   ├── backend/            # HTTP 接口、服务合同、src/content 公开适配
-│   ├── frontend/           # 页面、组件、同源 HTTP 客户端
-│   └── core_engine/        # 共享类型、纯规则及端口
-├── docs/
-│   ├── requirements/       # 问题定义、功能、非功能、用户故事
-│   ├── algorithm/          # 研究、评测、content 资料
-│   ├── software/           # 架构、接口与原型
-│   ├── mgmt/               # 协作、团队、沟通与风险
-│   └── retrospection/      # 按日期保留复盘
-├── tests/
-│   ├── unit/
-│   └── integration/
-├── README.md
-├── package.json
-├── package-lock.json
-└── tsconfig.json
+│   ├── frontend/                 Next.js 应用
+│   │   ├── app/                  路由和页面入口
+│   │   ├── features/             面试、视频和个人中心等业务功能
+│   │   ├── components/           跨业务复用的界面组件
+│   │   └── lib/                  API 客户端、认证与通用工具
+│   ├── backend/                  Fastify API 与后台 worker
+│   │   ├── drizzle/              数据库迁移及快照
+│   │   └── src/
+│   │       ├── entrypoints/      进程和命令入口
+│   │       ├── server/           API 装配
+│   │       ├── database/         数据库连接与基础表
+│   │       ├── foundation/       配置、认证、错误、共享 Agent 工作流
+│   │       ├── tasks/            持久任务和 worker 基础设施
+│   │       ├── content/          公共内容加载
+│   │       └── modules/          按业务组织的功能
+│   │           ├── accounts/     账号与用户设置
+│   │           ├── interviews/   面试会话、Agent、语音和状态
+│   │           ├── reports/      报告 Agent、评分汇总和报告业务
+│   │           ├── resumes/      简历材料及分析
+│   │           ├── jobs/         岗位与收藏
+│   │           └── knowledge/    专业知识与检索索引
+│   └── core_engine/              无框架依赖的共享类型与领域规则
+├── docs/                         需求、设计、管理和历史记录
+├── tests/                        单元、集成测试和测试辅助工具
+└── .github/                      CI 与协作模板
 ```
 
-不复制老师仓库的课件、考核文件或许可证。原根目录 `content` 和 `scripts` 已分别迁入 `docs/algorithm/content`、`.github/scripts`；协作说明位于 `docs/mgmt/COLLABORATION.md`。格式选项并入 `package.json`。
+## 后端模块约定
 
-## 当前运行和依赖关系
+业务模块按实际需要组织接口、服务和数据访问，不要求每个模块都创建空层。`routes.ts` 注册 HTTP 接口，`service.ts` 协调业务，`repository.ts` 实现数据访问；`db-schema.ts` 定义数据库表，`api-schemas.ts` 定义请求和响应。共享类型和纯规则放在 `core_engine`，模块通过明确的服务接口协作。
 
-`npm run dev` 只启动 Next.js；真实 `/api/v1` 同源代理到 npm run dev:api 启动的 Fastify。旧演示 Route Handlers、浏览器假会话及非流式 Agent 已删除；当前材料、面试与报告均读取本人真实 HTTP 数据。
+`modules/agent-runtime.ts` 将面试 Agent 与报告模型分析组合，并分别注入业务服务。两个 Agent 均保留以下可定位的核心文件：
 
 ```text
-浏览器 lib/api → Next.js /api/v1 代理 → Fastify → 模块服务
-Next.js 页面 → core 共享合同 / 必要的公开 content
-backend/src/content/index.ts → docs/algorithm/content/*.json
-LangGraph Agent → LangChain 模型适配 / 全岗位知识服务
+modules/{interviews,reports}/agent/
+├── core/
+│   ├── planner.ts       # 简历/面前规划、合法行动或报告阶段上下文
+│   ├── tools.ts         # 实现流式生成或评分、总结等能力，注册受限工具
+│   ├── agent.ts         # LangGraph 编排、模型调用及能力装配
+│   ├── memory.ts        # 管理本场记忆或本次报告的回答证据工作记忆
+│   └── guardrails.ts    # 输出结构校验及问题、评分、原文引用等业务约束
+└── knowledge/           # 各 Agent 使用公开知识或评价参考的适配入口
 ```
 
-核心仅定义和执行规则。`createJobCatalog` 接收模板与来源集合，不导入文件或全局题库。数据库、身份、模型、语音和代码执行通过核心接口由后端适配，不能倒向依赖 UI。
+两个 Agent 各有六个源码文件，五部分直接承载实现。面试的流式执行和提示词在 `core/tools.ts`，简历分析和准备工作流在 `core/planner.ts`；报告的评分、总结、建议和比较在 `core/tools.ts`，输出结构与合同在 `core/guardrails.ts`，模型适配和装配在 `core/agent.ts`。这些是所属模块内的函数，不作为平行补丁或额外模块。工作记忆不表示跨会话长期记忆，工具也不表示模型能任意执行外部动作。
 
-公开子入口 `@interviewlab/backend/content` 可被浏览器使用，只依赖领域核心和公开 JSON。前端只有 `app/api/` 可以导入后端 HTTP 入口；内容模块禁止导入服务端实现。`npm run boundaries:check` 与 CI 检查上述依赖约束。
+供面试、准备和报告复用的有界工作流位于 `foundation/agent/graph.ts`，LangChain 模型传输统一位于 `foundation/agent/model.ts`，共享工具调用封装位于 `foundation/agent/tools.ts`。业务状态、恢复和数据提交仍由各业务服务及 tasks/outbox 负责。Agent 源码及共享入口以中文文件头注释说明职责，详见[组成对照](agent-components.md)。
 
-## 修改任务应落在哪里
+## 开发与验证入口
 
-独立后端由 npm run dev:api / dev:worker 启动，不经过旧演示路由。src/server 负责装配，src/modules/jobs 为完整示例，src/foundation/database/tasks 是公共基础，src/modules/accounts 包含认证适配与表，src/entrypoints 为命令。前端 lib/api 和 SessionProvider 由公共负责人维护，业务页面由模块负责人迁移。输入输出 schema 放在实际业务模块，不再使用已删除的演示 src/http。成员流程见[后端 README](../../code/backend/README.md)及[前端接入](../../code/frontend/README.md)。
+在仓库根目录安装依赖和运行脚本。`npm run check` 包含依赖边界、类型、内容、普通测试与文档检查；`npm run build:backend` 和 `npm run build` 分别构建后端及前端。数据库、进程、语音和真实模型验证的前置条件见[测试说明](../../tests/README.md)。
 
-| 任务 | 代码位置 | 同步文档 / 验证 |
-| --- | --- | --- |
-| 个人中心布局与筛选 | `frontend/features/personal-center` | 原型说明、浏览器回归 |
-| 确认简历、版本与分析 | `backend/src/modules/resumes`、`frontend/features/personal-center` | 数据合同、材料/准备/删除回归 |
-| 会话规则、预算与汇总 | `core_engine/src` | 功能需求、规则单元测试 |
-| HTTP 字段和错误 | `backend/src/modules/*/routes.ts`、`schemas.ts` | 数据与接口、接口测试 |
-| 岗位正文、问题、来源与版本 | `docs/algorithm/content` | 内容维护说明、内容检查 |
-| 本地公开内容加载 | `backend/src/content` | 检索与模板测试 |
-| 数据库与真实身份 | `backend` 的仓储/服务适配 | 归属、并发、删除与集成测试 |
-| 模型与全岗位向量检索 | `backend` 的供应商/知识适配 | Agent 权限、引用与效果评测 |
-
-目录内说明见[代码导航](../../code/README.md)及[测试导航](../../tests/README.md)。历史记录读取保留，旧演示和运行时执行入口已清退；文档只维护当前正文，旧目录由 Git 历史追溯。
-
-## 当前文档与历史记录
-
-- 根 README 负责新成员启动、当前能力与入口，不堆叠全部产品规格。
-- `requirements`、`algorithm`、`software` 更新为当前目标与设计；正文开头区分已实现原型和未接入服务，避免把目标写成验收结果。
-- `mgmt` 的计划可以更新；已发生的沟通、反馈和提交记录保留日期与依据。`retrospection` 按日期追加，不改写旧的决定。
-- 原型设计提示、参考图与实测截图仍在 `software/prototype`；首轮实现记录标注为阶段记录，当前范围指向后续扩展说明。
-- `requirements` 的四份正文分别维护问题、功能、非功能和验收；原 `modules` 内容已按职责并入，不保留重复文件。
-
-## 独立后端的工程组织
-
-继续使用三个工作区。模块归属与逻辑 ER 统一维护在数据合同中，不新增重复模块文档。
-
-| 位置 | 当前职责 |
-| --- | --- |
-| backend/src/modules | accounts、resumes、jobs、interviews、reports、knowledge 的合同与注册；jobs 已有完整实现 |
-| backend/src/foundation | 公共配置、身份接口、错误、HTTP schema、幂等 |
-| backend/src/database、backend/drizzle | 连接池、事务、公共表、显式迁移 |
-| backend/src/tasks | pg-boss、outbox、任务执行、状态和 worker 心跳 |
-| backend/src/server、backend/src/entrypoints | 应用装配与 API/worker/迁移/OpenAPI 命令 |
-| core_engine/src | 纯 DTO、规则、任务/事件合同和适配端口 |
-| frontend | 现有页面、真实异步客户端及保留的演示客户端 |
-| tests/unit、tests/integration | 规则、HTTP、数据库及进程测试 |
-
-路由调用应用服务，服务调用仓储/适配器；模块间通过显式服务协作，需要时传递同一数据库事务。API/worker 已有独立入口及构建，原 Next.js 演示仍保留。生产同源代理、实时通道和业务模块在相应阶段接入。
-
-### 依赖与客户端迁移
-
-- 共享核心保持纯类型与规则，不引入 Zod、框架、数据库或供应商。Zod schema 留在后端并与公共 DTO 做类型一致检查；依赖边界不放开。
-- 后端实现依赖核心；前端正式客户端只依赖核心 DTO 和 HTTP/实时协议，不导入 backend 运行入口、Drizzle、Better Auth 配置或模型适配器。
-- 当前仅保留 `/content` 公开岗位入口，业务页面通过岗位 API 获取内容；私有服务不得通过公开子入口泄漏到浏览器。
-- 同步 `DataClient` 保留为演示合同，不强行将真实请求伪装成同步接口。新建异步客户端，页面显式处理加载、错误、任务轮询和版本冲突，再整体迁移旧 `/sessions`、`/resume-documents` 等路径。
-- 现有 `Session`、`ResumeDocument` 和 `StreamEvent.session_id` 是原型类型；目标 HTTP 使用 Interview、Resume 及 interview_id，迁移时显式映射，不能只改字段名称却遗漏状态语义。
-- 保留演示入口与当前标签页资料，不将资料自动上传到受邀账号。真实模式不读取演示固定分数，未接入能力返回明确状态。
-
-数据库迁移、生成 OpenAPI、内容初次导入、依赖锁定、前端代理和边界检查必须随代码实现同步交付；不能引用尚不存在的脚本或文件作为当前操作说明。完整接口及旧路径映射见[数据与接口](data_and_interfaces.md)，阶段门槛见[评测](../algorithm/evaluation.md)。
+历史计划和复盘放在 [retrospection](../retrospection/README.md)，例如[报告实施计划](../retrospection/report-implementation-plan.md)保留当时的设计背景，不代替[报告模块说明](../../code/backend/src/modules/reports/README.md)。本地 `.env`、私有数据、`node_modules`、`.next` 和 `dist` 为配置、数据或生成物，不属于需手工整理的源码。

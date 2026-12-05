@@ -43,32 +43,78 @@ test('published catalog has stable opaque cursors, filters and embedded sources'
     pages.push(page);
     cursor = page.next_cursor;
   }
-  assert.equal(pages.length, 34);
+  assert.equal(pages.length, 4);
   assert.deepEqual(
     pages.map((page) => page.items.length),
-    [...Array(33).fill(30), 10],
+    [30, 30, 30, 2],
   );
   assert.equal(pages[pages.length - 1].next_cursor, null);
   assert.equal(
     new Set(pages.flatMap((page) => page.items.map((item: { id: string }) => item.id))).size,
-    1000,
+    92,
   );
   const filtered = await app.inject(
-    '/api/v1/job-templates?category=product&stage=internship&limit=50',
+    '/api/v1/job-templates?category=ai-models&stage=internship&limit=50',
   );
-  assert.equal(filtered.json().items.length, 4);
-  const detail = (await app.inject('/api/v1/job-templates/ai-product')).json();
-  assert.ok(detail.sources.length > 0);
+  assert.ok(filtered.json().items.length > 0);
   assert.ok(
-    detail.sources.every((source: { id: string }) => detail.source_refs.includes(source.id)),
+    filtered.json().items.every(
+      (item: { category_id: string; stages: string[] }) =>
+        item.category_id === 'ai-models' && item.stages.includes('internship'),
+    ),
   );
-  assert.ok((await app.inject('/api/v1/job-categories')).json().items.length > 0);
+  const byClass = await app.inject('/api/v1/job-templates?primary_class=backend-systems&limit=50');
+  assert.ok(byClass.json().items.length > 0);
+  assert.ok(
+    byClass.json().items.every(
+      (item: { primary_class_id: string }) => item.primary_class_id === 'backend-systems',
+    ),
+  );
+  const classes = await app.inject('/api/v1/job-classes');
+  assert.equal(classes.json().items.length, 8);
+  assert.equal(
+    classes.json().items.reduce(
+      (count: number, item: { published_count: number }) => count + item.published_count,
+      0,
+    ),
+    92,
+  );
+  const detail = (await app.inject('/api/v1/job-templates/web-frontend')).json();
+  assert.equal(detail.questions.length, 8);
+  assert.ok(detail.source_refs.length >= 2);
+  assert.deepEqual(
+    detail.sources.map((s: { id: string }) => s.id).sort(),
+    [
+      ...new Set([
+        ...detail.source_refs,
+        ...detail.questions.flatMap((q: { source_refs: string[] }) => q.source_refs),
+      ]),
+    ].sort(),
+  );
+  assert.ok(
+    detail.questions.every((q: { source_refs: string[] }) =>
+      q.source_refs.every((ref: string) =>
+        detail.sources.some((s: { id: string }) => s.id === ref),
+      ),
+    ),
+    '题目来源引用必须能在详情响应中解析',
+  );
+  assert.ok((await app.inject('/api/v1/job-categories')).json().items.length === 8);
   assert.equal((await app.inject('/api/v1/job-templates/not-published')).statusCode, 404);
   assert.equal(
     (
       await app.inject({
         url: '/api/v1/job-templates',
-        query: { cursor: first.next_cursor, category: 'product' },
+        query: { cursor: first.next_cursor, category: 'ai-models' },
+      })
+    ).statusCode,
+    400,
+  );
+  assert.equal(
+    (
+      await app.inject({
+        url: '/api/v1/job-templates',
+        query: { cursor: first.next_cursor, primary_class: 'backend-systems' },
       })
     ).statusCode,
     400,

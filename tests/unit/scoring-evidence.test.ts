@@ -11,15 +11,15 @@ import {
   type ScoringQuestionScope,
   type AssessedResponse,
 } from '@interviewlab/core';
+import { createReportAnalysis } from '../../code/backend/src/modules/reports/agent/core/tools';
 import {
-  createReportAnalysis,
   assertEvaluation,
   assertSummary,
-  reuseSingleQuestionSummary,
-} from '../../code/backend/src/modules/reports/analysis';
+} from '../../code/backend/src/modules/reports/agent/core/guardrails';
+import { reuseSingleQuestionSummary } from '../../code/backend/src/modules/reports/agent/core/tools';
 import { aggregateReport, emptyReport } from '../../code/backend/src/modules/reports/aggregate';
-import { createReportAgent } from '../../code/backend/src/modules/reports/agent';
-import { createModelAnalysis } from '../../code/backend/src/modules/interviews/model-analysis';
+import { createReportAgent } from '../../code/backend/src/modules/reports/agent/core/agent';
+import { createModelAnalysis } from '../../code/backend/src/modules/reports/agent/core/agent';
 import { loadConfig } from '../../code/backend/src/foundation/config';
 import { newInterviewState } from '../../code/backend/src/modules/interviews/repository';
 
@@ -117,6 +117,37 @@ const evaluate = (t: InterviewTurn, output: unknown, earlier: InterviewTurn[] = 
     { main_question: earlier[0]?.text ?? t.text, earlier_answers: [], earlier_turns: earlier },
   );
 
+test('a final repair discards scores contradicted by the assessment without inventing scores or losing supported dimensions', async () => {
+  const t = { ...turn('我想通过分析帮助决策。我了解漏斗。'), text: '请解释转化漏斗的口径。' };
+  const raw = wire([response()], 0, 40);
+  raw.responses[0].question_scope = {
+    kind: 'explanation',
+    dimensions: ['professional_foundation', 'motivation'],
+    expectation: '解释口径',
+  };
+  raw.responses[0].knowledge_evidence = 'claim_only';
+  raw.scores[4] = [60, '说明选择这个岗位的原因', 'g0-0'];
+  const evaluateRepair = () =>
+    createReportAnalysis(async (_kind, schema) => schema.parse(raw)).evaluate(
+      t,
+      snapshot,
+      new AbortController().signal,
+      true,
+    );
+  await assert.rejects(evaluate(t, raw));
+  const valid = await evaluateRepair();
+  assert.deepEqual(
+    valid.feedback_assessments?.map((a) => [a.dimension, a.score]),
+    [['motivation', 60]],
+  );
+  raw.responses[0].relevance = 'nonresponsive';
+  const unrelated = await evaluateRepair();
+  assert.equal(unrelated.response_assessment?.act, 'off_topic');
+  assert.deepEqual(unrelated.feedback_assessments, []);
+  assert.deepEqual(unrelated.strengths, []);
+  raw.scores[4] = [60, '无效引用', 'g0-99'];
+  await assert.rejects(evaluateRepair());
+});
 test('a greeting creates an audited non-answer evaluation with no numeric score, strengths or invented gaps', async () => {
   const t = { ...turn('你好'), stage: 'introduction' as const, text: '请简要做个自我介绍。' };
   const value = await evaluate(t, wire([greeting]));
@@ -127,7 +158,7 @@ test('a greeting creates an audited non-answer evaluation with no numeric score,
   assert.deepEqual(value.strengths, []);
   assert.deepEqual(value.gaps, []);
   const state = newInterviewState('synthetic', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     duration_minutes: 10,
@@ -454,7 +485,7 @@ test('a later greeting cannot supply evidence but does not erase an earlier genu
 
 test('six non-HR dimensions aggregate from distinct actual questions, with no dilution by unexamined dimensions', async () => {
   const state = newInterviewState('synthetic', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     duration_minutes: 20,
@@ -572,7 +603,7 @@ test('frozen professional context is separate from answer evidence and cannot ex
 
 test('role-fit evaluation receives frozen public requirements without private preparation facts', async () => {
   const role = {
-    job_id: 'backend',
+    job_id: 'backend-general',
     job_title: '后端开发',
     job_version: 2,
     description: '服务端开发',
@@ -632,7 +663,7 @@ test('role-fit evaluation receives frozen public requirements without private pr
 
 test('a v3 single-question practice keeps its actual question score without requiring six whole-interview dimensions', async () => {
   const state = newInterviewState('practice-test', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     duration_minutes: 10,
@@ -678,7 +709,7 @@ test('one-topic summary copies checked cumulative results without inventing find
   assert.equal(summary.feedback_template.next_expectation, final.retry_goal);
   assert.match(summary.limitations[0], /仅完成一个已评分主问题/);
   const state = newInterviewState('single-topic', {
-    job: 'backend',
+    job: 'backend-general',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     duration_minutes: 10,
@@ -741,4 +772,26 @@ test('single-topic reuse preserves existing strengths and retry ownership, and n
   const hello = { ...turn('你好'), stage: 'introduction' as const };
   const greetingValue = await evaluate(hello, wire([greeting]));
   assert.equal(reuseSingleQuestionSummary([greetingValue], snapshot, [hello]), null);
+});
+
+test('single-topic reuse merges multiple gaps of one turn into one practice target', async () => {
+  const t = { ...turn('O(1)'), text: '请解释哈希查询的原理与复杂度。' };
+  const output = {
+    ...wire([response({ sufficiency: 'needs_detail' })], 0, 60),
+    strengths: [],
+    gaps: [
+      ['尚未解释题目要求的查询原理', 'g0-0'],
+      ['没有补充具体应用场景', 'g0-0'],
+    ],
+  };
+  output.responses[0].question_scope.kind = 'explanation';
+  const value = await evaluate(t, output);
+  const summary = reuseSingleQuestionSummary([value], snapshot, [t])!;
+  assert.equal(summary.improvements.length, 1);
+  assert.equal(summary.improvements[0].turn_id, value.turn_id);
+  assert.equal(summary.improvements[0].retry_goal, value.retry_goal);
+  assert.match(summary.improvements[0].text, /查询原理/);
+  assert.match(summary.improvements[0].text, /应用场景/);
+  assert.equal(summary.improvements[0].evidence_refs.length, 1);
+  assert.doesNotThrow(() => assertSummary(summary, [value], { turns: [t], snapshot }));
 });

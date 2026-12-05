@@ -1,6 +1,6 @@
 import type { InterviewComparison, InterviewEvaluation, InterviewReport } from '@interviewlab/core';
 import type { Executor } from '../interviews/repository';
-import type { interviewReports, reportEvaluations, interviewComparisons } from './schema';
+import type { interviewReports, reportEvaluations, interviewComparisons } from './db-schema';
 import { ServiceError } from '../../foundation/errors';
 
 export type ReportRow = typeof interviewReports.$inferSelect;
@@ -59,6 +59,14 @@ export async function evaluationRows(db: Executor, reportId: string) {
       [reportId],
     )
   ).rows;
+}
+export async function completedInterviewEvaluations(db: Executor, owner: string, id: string) {
+  return (await db.query<{ result: InterviewEvaluation }>(
+    `SELECT e.result FROM interview_reports r JOIN report_evaluations e ON e.report_id=r.id
+      JOIN tasks t ON t.id=e.task_id
+      WHERE r.owner_id=$1 AND r.interview_id=$2 AND t.status='succeeded' AND e.result IS NOT NULL`,
+    [owner, id],
+  )).rows.map(row => row.result);
 }
 export async function putEvaluationTask(
   db: Executor,

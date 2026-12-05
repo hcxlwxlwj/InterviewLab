@@ -503,13 +503,13 @@ test('two registered cookie accounts isolate real interviews and a privileged ro
     url: '/api/v1/interviews',
     headers: { cookie: first.cookie, origin, 'idempotency-key': randomUUID() },
     payload: {
-      job: 'frontend',
+      job: 'web-frontend',
       career_stage: 'internship',
       interview_type: 'technical_qa',
       difficulty: '基础',
       duration_minutes: 10,
       interviewer_style: '标准',
-      interaction_mode: 'text_fallback',
+      interaction_mode: 'realtime_voice',
     },
   });
   assert.equal(created.statusCode, 201, created.body);

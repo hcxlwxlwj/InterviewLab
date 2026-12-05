@@ -19,11 +19,11 @@ import {
 } from '@interviewlab/core';
 import { loadConfig } from '../../code/backend/src/foundation/config';
 import { createAllRoleKnowledge } from '../../code/backend/src/modules/knowledge/all-roles';
-import { createWorkflowModels } from '../../code/backend/src/modules/interviews/workflow-models';
-import { createInterviewAgent } from '../../code/backend/src/modules/interviews/agent';
+import { createWorkflowModels } from '../../code/backend/src/modules/interviews/agent/core/planner';
+import { createAgentRuntime } from '../../code/backend/src/modules/agent-runtime';
 import { newInterviewState } from '../../code/backend/src/modules/interviews/repository';
 import { ServiceError } from '../../code/backend/src/foundation/errors';
-import { assertPolicyQuestion } from '../../code/backend/src/modules/interviews/question-policy';
+import { assertPolicyQuestion } from '../../code/backend/src/modules/interviews/agent/core/guardrails';
 import {
   jsonFields,
   readChatStream,
@@ -120,7 +120,7 @@ async function main() {
   };
   const knowledge = createAllRoleKnowledge(cfg),
     models = createWorkflowModels(cfg, fetch, log),
-    agent = createInterviewAgent(cfg, log, syntheticFetch);
+    agent = createAgentRuntime(cfg, log, syntheticFetch);
   const records: object[] = [];
   const terminal = interactive
     ? createInterface({ input: process.stdin, output: process.stdout })
@@ -131,13 +131,13 @@ async function main() {
       (type) => !selectedType || type === selectedType,
     )) {
       const state = newInterviewState('synthetic-policy-qa', {
-        job: 'frontend',
+        job: 'web-frontend',
         career_stage: type === 'hr' ? 'campus' : 'internship',
         interview_type: type,
         duration_minutes: type === 'mixed' ? 20 : 10,
         difficulty: '基础',
         interviewer_style: '标准',
-        interaction_mode: 'text_fallback',
+        interaction_mode: 'realtime_voice',
       });
       const configuration = state.view.configuration;
       const questions: object[] = [];

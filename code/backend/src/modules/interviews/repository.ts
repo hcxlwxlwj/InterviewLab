@@ -10,9 +10,9 @@ import type {
   InterviewTurn,
 } from '@interviewlab/core';
 import { ServiceError } from '../../foundation/errors';
-import type { interviews, interviewTurns } from './schema';
+import type { interviews, interviewTurns } from './db-schema';
 import { participationPolicy } from './participation';
-import { INTERVIEW_V3, interviewDeadline } from '@interviewlab/core';
+import { INTERVIEW_V3, interviewDeadline, interviewClosingMessage, configForNewInterview } from '@interviewlab/core';
 
 export type Executor = Pick<PoolClient, 'query'>;
 export interface InterviewState {
@@ -55,24 +55,35 @@ export async function loadInterview(
     view: {
       id: row.id,
       version: row.version,
-      configuration: row.configuration,
+      configuration: !started && ['draft', 'ready'].includes(row.status)
+        ? configForNewInterview(row.configuration) : row.configuration,
       ...(row.preparation ? { preparation: row.preparation } : {}),
       status: row.status as Interview['status'],
       created_at: row.created_at.toISOString(),
       started_at: started,
       ended_at: iso(row.ended_at),
       end_reason: row.end_reason,
+      closing_message: row.status === 'completed' ? interviewClosingMessage(row.end_reason) : null,
       job_title: row.snapshot?.job_title ?? row.configuration.job,
       plan: row.plan,
       generation_id: row.generation_id,
       generation_status: row.generation_status as Interview['generation_status'],
       task_id: row.task_id,
       clarification: row.clarification,
+      extension_minutes: row.extension_minutes ?? 0,
       target_at: started
-        ? new Date(Date.parse(started) + row.configuration.duration_minutes * 60000).toISOString()
+        ? new Date(
+            Date.parse(started) +
+              (row.configuration.duration_minutes + (row.extension_minutes ?? 0)) * 60000,
+          ).toISOString()
         : null,
       deadline_at: started
-        ? new Date(interviewDeadline(started, row.configuration.duration_minutes)).toISOString()
+        ? new Date(
+            interviewDeadline(
+              started,
+              row.configuration.duration_minutes + (row.extension_minutes ?? 0),
+            ),
+          ).toISOString()
         : null,
       parent_interview_id: row.parent_interview_id,
       parent_turn_id: row.parent_turn_id,
@@ -99,16 +110,37 @@ export async function loadInterview(
       : null;
   return state;
 }
+/** Read interviewer wording only; historical candidate evidence never enters a new session. */
+export async function recentInterviewTopics(db: Executor, state: InterviewState) {
+  const c = state.view.configuration;
+  const result = await db.query<{ opening: string; topics: string[] }>(
+    `WITH recent AS (
+       SELECT id, started_at, snapshot->'preparation_plan'->>'entry_topic' AS entry_topic FROM interviews WHERE owner_id=$1 AND id<>$2
+         AND deleted_at IS NULL AND started_at IS NOT NULL AND parent_interview_id IS NULL
+         AND configuration->>'job'=$3 AND configuration->>'career_stage'=$4 AND configuration->>'interview_type'=$5
+       ORDER BY started_at DESC,id DESC LIMIT 2
+     ) SELECT (array_agg(t.question->>'text' ORDER BY t.main_question_index))[1] AS opening,
+       array_remove(array_prepend(recent.entry_topic, array_agg(left(t.question->>'topic',80) ORDER BY t.main_question_index) FILTER (WHERE t.main_question_index>1)),NULL) AS topics
+       FROM recent JOIN interview_turns t ON t.interview_id=recent.id AND t.follow_up_index=0
+       GROUP BY recent.id,recent.started_at,recent.entry_topic ORDER BY recent.started_at DESC,recent.id DESC`,
+    [state.owner, state.view.id, c.job, c.career_stage, c.interview_type],
+  );
+  return result.rows.map((r) => ({
+    opening: r.opening.slice(0, 180),
+    topics: (r.topics ?? []).slice(0, 6),
+  }));
+}
+
 export async function saveInterview(executor: Executor, state: InterviewState) {
   const v = state.view;
   await executor.query(
     `INSERT INTO interviews (id,owner_id,configuration,version,status,snapshot,plan,generation_id,generation_kind,generation_status,task_id,clarification,
-    parent_interview_id,parent_turn_id,parent_revision,retry_question,retry_goal,created_at,started_at,ended_at,end_reason,agent_memory,preparation)
-    VALUES ($1,$2,$3::jsonb,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22::jsonb,$23::jsonb)
+    parent_interview_id,parent_turn_id,parent_revision,retry_question,retry_goal,created_at,started_at,ended_at,end_reason,agent_memory,preparation,extension_minutes)
+    VALUES ($1,$2,$3::jsonb,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22::jsonb,$23::jsonb,$24)
     ON CONFLICT(id) DO UPDATE SET configuration=EXCLUDED.configuration,version=EXCLUDED.version,status=EXCLUDED.status,snapshot=EXCLUDED.snapshot,plan=EXCLUDED.plan,
       generation_id=EXCLUDED.generation_id,generation_kind=EXCLUDED.generation_kind,generation_status=EXCLUDED.generation_status,task_id=EXCLUDED.task_id,clarification=EXCLUDED.clarification,
       parent_interview_id=EXCLUDED.parent_interview_id,parent_turn_id=EXCLUDED.parent_turn_id,parent_revision=EXCLUDED.parent_revision,retry_question=EXCLUDED.retry_question,
-      retry_goal=EXCLUDED.retry_goal,started_at=EXCLUDED.started_at,ended_at=EXCLUDED.ended_at,end_reason=EXCLUDED.end_reason,agent_memory=EXCLUDED.agent_memory,preparation=EXCLUDED.preparation`,
+      retry_goal=EXCLUDED.retry_goal,started_at=EXCLUDED.started_at,ended_at=EXCLUDED.ended_at,end_reason=EXCLUDED.end_reason,agent_memory=EXCLUDED.agent_memory,preparation=EXCLUDED.preparation,extension_minutes=EXCLUDED.extension_minutes`,
     [
       v.id,
       state.owner,
@@ -133,6 +165,7 @@ export async function saveInterview(executor: Executor, state: InterviewState) {
       v.end_reason,
       JSON.stringify(state.memory ?? null),
       JSON.stringify(v.preparation ?? null),
+      v.extension_minutes ?? 0,
     ],
   );
   if (v.generation_status !== 'pending')

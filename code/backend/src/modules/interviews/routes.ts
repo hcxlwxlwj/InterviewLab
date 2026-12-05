@@ -1,9 +1,11 @@
+import { registerVideoAnalysisRoutes } from './video/routes';
+import type { VideoAnalysisService } from './video/service';
 import { z } from 'zod';
 import type { Interview, RequestIdentity } from '@interviewlab/core';
 import type { BackendModule } from '../contracts';
 import { errorSchema, pageSchema } from '../../foundation/schemas';
 import type { LiveInterviewsService } from './service';
-import * as s from './schemas';
+import * as s from './api-schemas';
 import { registerInterviewEvents } from './events';
 import { ServiceError } from '../../foundation/errors';
 import { registerVoiceRoutes, type VoiceOptions } from './voice/routes';
@@ -24,6 +26,7 @@ export const writeHeaders = z
 export function interviewsModule(
   service?: LiveInterviewsService,
   voice?: VoiceOptions,
+  video?: VideoAnalysisService,
 ): BackendModule {
   return {
     name: 'interviews',
@@ -36,6 +39,7 @@ export function interviewsModule(
         return service;
       };
       registerInterviewEvents(app, context, ready);
+      registerVideoAnalysisRoutes(app, context, video);
       if (voice) registerVoiceRoutes(app, context, ready, voice);
       app.get<{ Querystring: { limit: number; cursor?: string; job?: string; status?: string } }>(
         '/interviews',
@@ -55,7 +59,7 @@ export function interviewsModule(
         },
         async (request) => ready().list(await context.requireIdentity(request), request.query),
       );
-      app.post<{ Body: z.infer<typeof s.interviewConfigSchema> }>(
+      app.post<{ Body: z.infer<typeof s.newInterviewConfigSchema> }>(
         '/interviews',
         {
           schema: {
@@ -132,16 +136,44 @@ export function interviewsModule(
       );
       command('/prepare', s.preparationBody, (...args) => ready().prepare(...args));
       command('/start', s.versionBody, (...args) => ready().start(...args));
+      app.post<{ Params: { id: string }; Body: import('@interviewlab/core').InterviewActivity }>(
+        '/interviews/:id/activity',
+        {
+          schema: {
+            tags: ['interviews'],
+            params: idParams,
+            body: z
+              .object({
+                session_id: z.string().uuid(),
+                turn_id: z.string().uuid(),
+                generation_id: z.string().uuid(),
+                stage: z.enum([
+                  'thinking',
+                  'question_speaking',
+                  'awaiting_answer',
+                  'answering',
+                  'answer_complete',
+                ]),
+              })
+              .strict(),
+            response: { ...privateErrors },
+          },
+        },
+        async (request, reply) => {
+          await ready().activity(
+            await context.requireIdentity(request),
+            request.params.id,
+            request.body,
+          );
+          return reply.code(204).send();
+        },
+      );
+      command('/extend', s.versionBody, (...args) => ready().extend(...args));
       command('/pause', s.versionBody, (...args) => ready().pause(...args));
       command('/resume', s.versionBody, (...args) => ready().resume(...args));
       command('/finish', s.finishBody, (...args) => ready().finish(...args));
       command('/generation/retry', s.retryGenerationBody, (...args) =>
         ready().retryGeneration(...args),
-      );
-      command(
-        '/voice/continue',
-        s.versionBody.extend({ turn_id: z.uuid(), text: z.string().max(4000) }),
-        (identity, id, body, key) => ready().continueVoice(identity, id, body.turn_id, body, key),
       );
       app.get<{ Params: { id: string }; Querystring: { limit: number; cursor?: string } }>(
         '/interviews/:id/turns',

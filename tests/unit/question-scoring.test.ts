@@ -12,10 +12,8 @@ import {
   type InterviewEvaluation,
   type InterviewSnapshot,
 } from '@interviewlab/core';
-import {
-  createReportAnalysis,
-  assertEvaluation,
-} from '../../code/backend/src/modules/reports/analysis';
+import { createReportAnalysis } from '../../code/backend/src/modules/reports/agent/core/tools';
+import { assertEvaluation } from '../../code/backend/src/modules/reports/agent/core/guardrails';
 import { aggregateReport, emptyReport } from '../../code/backend/src/modules/reports/aggregate';
 import { newInterviewState } from '../../code/backend/src/modules/interviews/repository';
 const snapshot: InterviewSnapshot = {
@@ -97,7 +95,7 @@ test('HR aggregates only examined dimensions and excludes administrative-only qu
     ['communication', 'motivation'],
   );
   const state = newInterviewState('hr-test', {
-    job: 'frontend',
+    job: 'web-frontend',
     career_stage: 'internship',
     interview_type: 'hr',
     duration_minutes: 10,
@@ -244,7 +242,7 @@ test('six-dimensional evidence can reference earlier answers in the same group w
 test('scores remain visible when summary fails and cannot be replaced by summary model scores', () => {
   const t = turn('t'),
     state = newInterviewState('test', {
-      job: 'frontend',
+      job: 'web-frontend',
       career_stage: 'internship',
       interview_type: 'technical_qa',
       difficulty: '基础',
@@ -302,6 +300,71 @@ test('advice alone receives the frozen resume and returns no scores', async () =
   assert.equal(result.next_steps.length, 1);
 });
 
+test('cross-topic narrative uses two scored groups while keeping program scores in the report', async () => {
+  const turns = [turn('one'), turn('two', 2)];
+  const values = turns.map((t, i) => {
+    const e = evaluation(t, i ? 60 : 80);
+    e.question_scoring_version = HR_SCORING_VERSION;
+    e.feedback_assessments = e.feedback_assessments!.filter((a) => a.dimension === 'communication');
+    e.strengths = [
+      { text: '说明核对口径的步骤', evidence_refs: e.feedback_assessments[0].evidence_refs },
+    ];
+    return e;
+  });
+  async function synthesize(reviews: Record<string, unknown>) {
+    return createReportAnalysis(async (_kind, schema, input) => {
+      assert.equal((input as { feedback_answers: unknown[] }).feedback_answers.length, 2);
+      return schema.parse({
+        overview: { text: '说明核对过程', evidence_ids: ['e0-s0-0', 'e1-s0-0'] },
+        strengths: [],
+        improvements: [],
+        limitations: [],
+        dimension_reviews: reviews,
+      });
+    }).summarize(
+      values,
+      { ...snapshot, interview_type: 'hr' },
+      new AbortController().signal,
+      false,
+      { turns },
+    );
+  }
+  const summary = await synthesize({
+    communication: '两次都能说明核对步骤，第二次遗漏了比较口径。',
+  });
+  const state = newInterviewState('analysis-test', {
+    job: 'data-analysis',
+    career_stage: 'internship',
+    interview_type: 'hr',
+    duration_minutes: 10,
+    difficulty: '基础',
+    interaction_mode: 'realtime_video',
+    interviewer_style: '标准',
+  });
+  state.view.turns = turns;
+  const report = aggregateReport(
+    state,
+    { ...emptyReport(state, 'report'), summary },
+    values.map((result) => ({
+      turn_id: result.turn_id,
+      result,
+      task_id: result.turn_id,
+      error_code: null,
+      task_status: 'succeeded',
+      attempts: 1,
+      max_attempts: 2,
+    })),
+  );
+  const rating = report.feedback_assessments?.[0];
+  assert.equal(rating?.score, 70);
+  assert.match(rating!.text, /第二次/);
+  assert.deepEqual(
+    rating!.evidence_refs.map((r) => r.turn_id),
+    ['one', 'two'],
+  );
+  await assert.rejects(synthesize({ motivation: '本维度没有两个题组' }));
+  await assert.rejects(synthesize({ communication: { groups: [1, 3], text: '覆盖引用' } }));
+});
 test('summary receives computed scores and is not allowed to return a second score set', async () => {
   const t = turn('t'),
     e = evaluation(t, 73);

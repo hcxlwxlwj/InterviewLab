@@ -50,7 +50,6 @@ export default function ProfileOverview() {
       <header className="personal-page-header">
         <div>
           <h1>成长画像</h1>
-          <p>按岗位回看多次练习，找到下一次的重点。</p>
         </div>
         <span className="workspace-page-symbol">
           <ChartNoAxesCombined size={30} />
@@ -94,12 +93,7 @@ export default function ProfileOverview() {
               <span className="workspace-empty-symbol">
                 <ChartNoAxesCombined size={42} />
               </span>
-              <h2>{entries.length ? '本岗位的画像尚未就绪' : '从一场面试，积累第一份画像'}</h2>
-              <p>
-                {entries.length
-                  ? '可以先回看已有报告，或完成下一场练习。'
-                  : '完成面试后，在这里比较同一岗位的表现变化。'}
-              </p>
+              <h2>{entries.length ? '本岗位的画像尚未就绪' : '暂无成长画像'}</h2>
               <Button asChild>
                 <Link
                   href={
@@ -171,11 +165,9 @@ export default function ProfileOverview() {
                   </article>
                 </section>
               </div>
-              <p className="profile-note">
-                基于最近 20 条记录中，同岗位、同评分标准的完整面试；单题重练单独保留轨迹。
-                {summary.excluded > 0 ? `另有 ${summary.excluded} 份不同版本报告未合并。` : ''}
-                评分仅供练习参考。
-              </p>
+              {summary.excluded > 0 && (
+                <p className="profile-note">另有 {summary.excluded} 份报告使用不同评分标准，未计入比较。</p>
+              )}
             </>
           )}
         </>

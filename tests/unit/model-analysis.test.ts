@@ -11,11 +11,9 @@ import {
   type InterviewTurn,
   type InterviewComparison,
 } from '@interviewlab/core';
-import {
-  createModelAnalysis,
-  assertEvaluation,
-  assertQuestion,
-} from '../../code/backend/src/modules/interviews/model-analysis';
+import { createModelAnalysis } from '../../code/backend/src/modules/reports/agent/core/agent';
+import { assertEvaluation } from '../../code/backend/src/modules/reports/agent/core/guardrails';
+import { assertQuestion } from '../../code/backend/src/modules/interviews/agent/core/guardrails';
 import { loadConfig } from '../../code/backend/src/foundation/config';
 import { ServiceError } from '../../code/backend/src/foundation/errors';
 const question = {
@@ -172,14 +170,14 @@ test('timeout and user cancellation reach fetch and are distinguished', async ()
     const controller = new AbortController();
     const promise = agent.evaluate(probeTurn, snapshot, controller.signal, false);
     controller.abort();
-    await assert.rejects(promise, (e: ServiceError) => e.code === 'cancelled');
+    await assert.rejects(promise, (e: ServiceError) => e.code === 'task_cancelled');
   } finally {
     clearTimeout(keepAlive);
   }
 });
-test('six main questions and two follow-ups are hard programmatic limits', () => {
+test('main-question and follow-up budgets are hard programmatic limits', () => {
   const turns: InterviewTurn[] = [];
-  for (let main = 1; main <= 6; main++)
+  for (let main = 1; main <= 10; main++)
     for (let follow = 0; follow <= 2; follow++) {
       assert.deepEqual(nextQuestionPosition(turns, follow > 0), {
         main_question_index: main,

@@ -101,10 +101,15 @@ export async function readChatStream(
     finished = false;
   const decoder = new TextDecoder();
   const reader = response.body.getReader();
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener('abort', cancel, { once: true });
   try {
     while (true) {
       if (signal.aborted) throw new Error('Cancelled');
       const part = await reader.read();
+      if (signal.aborted) throw new Error('Cancelled');
       if (part.done) break;
       pending += decoder.decode(part.value, { stream: true });
       if (pending.length > 262144) throw new Error('Oversized stream frame');
@@ -140,6 +145,7 @@ export async function readChatStream(
     if (!finished) throw new Error('Truncated stream');
     return all;
   } finally {
+    signal.removeEventListener('abort', cancel);
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }

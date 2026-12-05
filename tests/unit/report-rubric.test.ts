@@ -11,16 +11,21 @@ import {
   type InterviewSnapshot,
   type InterviewTurn,
   type ReportIndicatorAssessment,
+  type ReportIndicatorId,
 } from '@interviewlab/core';
 import { newInterviewState } from '../../code/backend/src/modules/interviews/repository';
-import { assertEvaluation } from '../../code/backend/src/modules/reports/analysis';
+import { getJob } from '../../code/backend/src/content/index';
+import { assertEvaluation } from '../../code/backend/src/modules/reports/agent/core/guardrails';
 import { emptyReport, aggregateReport } from '../../code/backend/src/modules/reports/aggregate';
-import { reportSchema, reportRequestBody } from '../../code/backend/src/modules/reports/schemas';
+import {
+  reportSchema,
+  reportRequestBody,
+} from '../../code/backend/src/modules/reports/api-schemas';
 import { reportExportHtml } from '../../code/frontend/features/live-interview/report-export';
 
 function fixture() {
   const state = newInterviewState('synthetic-rubric', {
-    job: 'frontend',
+    job: 'web-frontend',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     difficulty: '基础',
@@ -197,7 +202,8 @@ test('BARS scores are available independently of summary, exclude unobserved ski
   assert.equal(report.is_partial, true);
   assert.ok(reportSchema.safeParse(report).success);
   const html = reportExportHtml(state.view, report);
-  assert.ok(html.includes(FRONTEND_RUBRIC_VERSION));
+  assert.ok(!html.includes(FRONTEND_RUBRIC_VERSION));
+  assert.ok(html.includes(REPORT_RUBRIC.methods[0].name));
   assert.ok(html.includes('切题与范围'));
   assert.ok(html.includes('3 / 4 档'));
 });
@@ -223,27 +229,106 @@ test('rubric upgrade is explicit and historical reports are never silently conve
 
 test('professional indicators require a matching frozen reference and an explicit technical question', async () => {
   const { structuredInterviewKnowledge } = await import(
-    '../../code/backend/src/modules/interviews/knowledge'
+    '../../code/backend/src/modules/interviews/agent/knowledge/index'
   );
-  const { state, turn, snapshot } = fixture();
+  const { withReportReference } = await import(
+    '../../code/backend/src/modules/interviews/frontend-reference'
+  );
+  const { state, turn, snapshot, ref } = fixture();
   const knowledge = await structuredInterviewKnowledge.read(state.view.configuration);
-  const question = knowledge.questions.find((q) => q.report_reference?.cards.length)!;
-  assert.ok(question);
+  assert.ok(knowledge.questions.length);
+  // v3 retired the report-reference card set, so reading real content must stay a pass-through.
+  assert.ok(knowledge.questions.every((q) => q.report_reference === undefined));
+  assert.equal(withReportReference(knowledge.questions[0]).report_reference, undefined);
+  assert.equal(
+    withReportReference({ ...knowledge.questions[0], topic: '未覆盖的专业主题' }).report_reference,
+    undefined,
+  );
+
+  // A frozen reference built in-memory proves the guardrail itself, not the retired content.
+  const technicalId = getJob(state.view.configuration.job)!.questions.find(
+    (q) => q.question_type === 'technical',
+  )!.id;
+  const covered = knowledge.questions.find((q) => q.id === technicalId)!;
+  assert.ok(covered);
+  const frozenQuestion = {
+    ...covered,
+    report_reference: {
+      version: 'synthetic-report-reference-v1',
+      review_state: 'draft' as const,
+      limitations: '平台草案，未经专家审核。',
+      cards: [
+        {
+          id: 'synthetic-card',
+          topics: [covered.topic],
+          title: covered.topic,
+          key_points: ['核心机制说明'],
+          acceptable_alternatives: ['等价的正确解释'],
+          common_errors: ['混淆触发条件'],
+          boundary: '仅适用于本题所问机制',
+          source_urls: ['https://example.test/reference'],
+        },
+      ],
+    },
+  };
+  const frozen = { ...snapshot, knowledge: { ...knowledge, questions: [frozenQuestion] } };
   const technical = {
     ...turn,
     stage: 'technical' as const,
     text: '为什么选择这个方案？有哪些取舍？',
-    topic: question.topic,
-    knowledge_question_id: question.id,
+    topic: frozenQuestion.topic,
+    knowledge_question_id: frozenQuestion.id,
   };
-  const indicators = applicableReportIndicators(technical, { ...snapshot, knowledge });
+  const indicators = applicableReportIndicators(technical, frozen);
   assert.ok(indicators.some((i) => i.id === 'technical_accuracy'));
   assert.ok(indicators.some((i) => i.id === 'technical_reasoning'));
   assert.ok(!indicators.some((i) => i.id === 'verification'));
+  // Topic equality alone still identifies the same frozen reference.
+  assert.ok(
+    applicableReportIndicators({ ...technical, knowledge_question_id: null }, frozen).some(
+      (i) => i.id === 'technical_accuracy',
+    ),
+  );
+  // No matching reference, or no explicit technical question, keeps professional knowledge out.
   assert.ok(
     !applicableReportIndicators(
       { ...technical, topic: '未覆盖', knowledge_question_id: null },
-      { ...snapshot, knowledge },
+      frozen,
     ).some((i) => i.dimension === 'technical_knowledge'),
   );
+  assert.ok(
+    !applicableReportIndicators({ ...technical, stage: 'experience' as const }, frozen).some(
+      (i) => i.dimension === 'technical_knowledge',
+    ),
+  );
+  assert.ok(
+    !applicableReportIndicators(technical, { ...snapshot, knowledge }).some(
+      (i) => i.dimension === 'technical_knowledge',
+    ),
+  );
+
+  // assertEvaluation only accepts the professional indicators when the reference really applies.
+  const professional = ['technical_accuracy', 'technical_reasoning'] as const;
+  const ids: ReportIndicatorId[] = [...professional, 'relevance', 'structure'];
+  const rated = (id: ReportIndicatorId): ReportIndicatorAssessment => ({
+    indicator_id: id,
+    status: 'scored',
+    level: 3,
+    text: '合成锚点说明。',
+    evidence_refs: [ref],
+  });
+  const technicalEvaluation: InterviewEvaluation = {
+    turn_id: technical.id,
+    revision: technical.revision,
+    strengths: [{ text: '说明了方案取舍。', evidence_refs: [ref] }],
+    gaps: [],
+    reference_points: [],
+    retry_goal: '补充验证方式',
+    dimensions: ['technical_knowledge', 'logical_expression'],
+    limitations: [],
+    scoring_rubric_version: FRONTEND_RUBRIC_VERSION,
+    indicator_assessments: ids.map(rated),
+  };
+  assert.doesNotThrow(() => assertEvaluation(technicalEvaluation, technical, frozen));
+  assert.throws(() => assertEvaluation(technicalEvaluation, technical, { ...snapshot, knowledge }));
 });

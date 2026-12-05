@@ -9,7 +9,7 @@ import {
 
 function interview(): Interview {
   const v = newInterviewState('synthetic', {
-    job: 'frontend',
+    job: 'web-frontend',
     career_stage: 'internship',
     interview_type: 'technical_qa',
     difficulty: '基础',

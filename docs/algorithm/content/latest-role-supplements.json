@@ -1,0 +1,29 @@
+{
+  "schema_version": "latest-role-supplements-v3",
+  "protocol_version": "v3",
+  "taxonomy_version": "role-taxonomy-v3",
+  "classification_status": "not_applicable",
+  "created_at": "2026-11-29",
+  "status": "retired",
+  "review_status": "not_required",
+  "human_approved": false,
+  "release_eligible": false,
+  "runtime_enabled": false,
+  "source_of_truth": {
+    "published_jobs": "docs/algorithm/content/jobs.json",
+    "taxonomy": "docs/algorithm/content/review/role-taxonomy-v3.json"
+  },
+  "preservation": {
+    "published_job_count": 92,
+    "published_source_count": 0,
+    "published_question_count": 736,
+    "supplemental_role_candidate_count": 0
+  },
+  "freshness_policy": "v3 no longer maintains latest-role mining records.",
+  "mapping_policy": "v3 job templates are bound directly to the 8-category tree.",
+  "sources": [],
+  "roles": [],
+  "limitations": [
+    "v3 不再维护269条旧最新岗位候选记录。"
+  ]
+}

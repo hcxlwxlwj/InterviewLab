@@ -34,9 +34,15 @@ import {
   evaluationDigest,
   type EvaluationTask,
 } from '../../code/backend/src/modules/reports/aggregate';
-import { assertSummary, assertEvaluation } from '../../code/backend/src/modules/reports/analysis';
-import { reportSchema, reportRequestBody } from '../../code/backend/src/modules/reports/schemas';
-import { createModelAnalysis } from '../../code/backend/src/modules/interviews/model-analysis';
+import {
+  assertSummary,
+  assertEvaluation,
+} from '../../code/backend/src/modules/reports/agent/core/guardrails';
+import {
+  reportSchema,
+  reportRequestBody,
+} from '../../code/backend/src/modules/reports/api-schemas';
+import { createModelAnalysis } from '../../code/backend/src/modules/reports/agent/core/agent';
 import { loadConfig } from '../../code/backend/src/foundation/config';
 
 const snapshot: InterviewSnapshot = {
@@ -48,7 +54,7 @@ const snapshot: InterviewSnapshot = {
 };
 function fixture() {
   const state = newInterviewState('synthetic', {
-    job: 'frontend',
+    job: 'web-frontend',
     career_stage: 'internship',
     interview_type: 'project_deep_dive',
     difficulty: '基础',
@@ -323,37 +329,44 @@ test('dimension scores reject unrelated evidence, duplicates and unobserved dime
   assert.throws(() => assertSummary(summary, [evaluation]));
 });
 
-test('frontend report references cover catalog questions without guessing unknown topics', async () => {
+test('retired professional reference stays out of v3 catalog questions', async () => {
   const { structuredInterviewKnowledge } = await import(
-    '../../code/backend/src/modules/interviews/knowledge'
+    '../../code/backend/src/modules/interviews/agent/knowledge/index'
   );
-  const { withFrontendReportReference } = await import(
+  const { withReportReference } = await import(
     '../../code/backend/src/modules/interviews/frontend-reference'
   );
   const state = fixture().state;
-  const knowledge = await structuredInterviewKnowledge.read(state.view.configuration);
-  assert.equal(knowledge.questions.length, 8);
-  for (const question of knowledge.questions) {
-    assert.equal(question.report_reference?.version, 'frontend-report-reference-v1');
-    assert.equal(question.report_reference?.review_state, 'draft');
-    assert.ok(question.report_reference?.cards.length);
-    assert.ok(question.report_reference?.cards.every((c) => c.source_urls.length));
+  const knowledge = await structuredInterviewKnowledge.read({
+    ...state.view.configuration,
+    interview_type: 'technical_qa',
+  });
+  const mainQuestions = knowledge.questions.filter((question) =>
+    question.id.startsWith('web-frontend-q'),
+  );
+  assert.equal(mainQuestions.length, 4);
+  assert.ok(knowledge.sources.every((source) => source.usage === 'reference_only'));
+  for (const question of mainQuestions) {
+    assert.equal(question.report_reference, undefined);
   }
-  const unknown = {
-    ...knowledge.questions[0],
-    topic: '未覆盖的专业主题',
-    report_reference: undefined,
-  };
-  assert.equal(withFrontendReportReference(unknown).report_reference, undefined);
+  assert.equal(
+    withReportReference({ ...knowledge.questions[0], topic: '未覆盖的专业主题' }).report_reference,
+    undefined,
+  );
 });
 
-test('report analysis sends frozen professional reference to the model', async () => {
-  const { createReportAnalysis } = await import('../../code/backend/src/modules/reports/analysis');
+test('report analysis sends frozen template questions without a professional reference', async () => {
+  const { createReportAnalysis } = await import(
+    '../../code/backend/src/modules/reports/agent/core/tools'
+  );
   const { structuredInterviewKnowledge } = await import(
-    '../../code/backend/src/modules/interviews/knowledge'
+    '../../code/backend/src/modules/interviews/agent/knowledge/index'
   );
   const { state, turn, evaluation } = fixture();
-  const knowledge = await structuredInterviewKnowledge.read(state.view.configuration);
+  const knowledge = await structuredInterviewKnowledge.read({
+    ...state.view.configuration,
+    interview_type: 'technical_qa',
+  });
   turn.knowledge_question_id = knowledge.questions[0].id;
   turn.topic = knowledge.questions[0].topic;
   let received: unknown;
@@ -381,18 +394,18 @@ test('report analysis sends frozen professional reference to the model', async (
   });
   await analysis.evaluate(turn, { ...snapshot, knowledge }, new AbortController().signal, false);
   const input = received as {
-    observation_points: { report_reference?: { version: string } }[];
+    observation_points: { id: string; report_reference?: unknown }[];
     instructions: string;
   };
-  assert.equal(
-    input.observation_points[0].report_reference?.version,
-    'frontend-report-reference-v1',
-  );
+  assert.equal(input.observation_points[0].id, knowledge.questions[0].id);
+  assert.equal(input.observation_points[0].report_reference, undefined);
   assert.ok(input.instructions.includes('未经专家审核'));
 });
 
 test('summary merges repeated practice targets for one turn while retaining checked evidence and scores', async () => {
-  const { createReportAnalysis } = await import('../../code/backend/src/modules/reports/analysis');
+  const { createReportAnalysis } = await import(
+    '../../code/backend/src/modules/reports/agent/core/tools'
+  );
   const { evaluation } = fixture();
   const analysis = createReportAnalysis(async (_kind, schema) =>
     schema.parse({
@@ -420,7 +433,9 @@ test('summary merges repeated practice targets for one turn while retaining chec
 });
 
 test('evaluation quotes must be exact source spans, including punctuation and revision', async () => {
-  const { createReportAnalysis } = await import('../../code/backend/src/modules/reports/analysis');
+  const { createReportAnalysis } = await import(
+    '../../code/backend/src/modules/reports/agent/core/tools'
+  );
   const { turn, evaluation } = fixture();
   const analysis = createReportAnalysis(async (_kind, schema) => {
     assert.equal(
@@ -480,8 +495,16 @@ test('PDF print snapshot includes partial state, scores, full answers and safely
   );
   state.view.job_title = '<script>alert(1)</script>';
   state.view.turns[0].answer_text = '<img src=x onerror=alert(2)> & 回答';
+  report.speech_expression = {
+    voice_answers: 1,
+    observations: [{
+      kind: 'filler', label: '呃／额', count: 1, answer_count: 1,
+      example: { turn_id: state.view.turns[0].id, revision: 1, quote: '呃，<b>这是原话</b>' },
+    }],
+  };
   report.is_partial = true;
   const html = reportExportHtml(state.view, report);
+  assert.ok(html.includes('口语表达观察') && html.includes('呃，&lt;b&gt;这是原话&lt;/b&gt;'));
   assert.ok(html.includes('综合分：0/100'));
   assert.ok(!html.includes('历史评分'));
   assert.ok(html.includes('证据不足'));
@@ -545,7 +568,9 @@ test('six-dimension scores include insufficient evidence at zero with the full s
 });
 
 test('template model scores resolve checked quote IDs and preserve actionable acceptance criteria', async () => {
-  const { createReportAnalysis } = await import('../../code/backend/src/modules/reports/analysis');
+  const { createReportAnalysis } = await import(
+    '../../code/backend/src/modules/reports/agent/core/tools'
+  );
   const { FEEDBACK_DIMENSIONS, FEEDBACK_TEMPLATE_VERSION } = await import('@interviewlab/core');
   const { evaluation, state, task } = fixture();
   const analysis = createReportAnalysis(async (_kind, schema, input) => {
@@ -611,7 +636,9 @@ test('template model scores resolve checked quote IDs and preserve actionable ac
 });
 
 test('one original answer supports multiple feedback dimensions even outside old tags and extracted findings', async () => {
-  const { createReportAnalysis } = await import('../../code/backend/src/modules/reports/analysis');
+  const { createReportAnalysis } = await import(
+    '../../code/backend/src/modules/reports/agent/core/tools'
+  );
   const { FEEDBACK_DIMENSIONS, FEEDBACK_TEMPLATE_VERSION } = await import('@interviewlab/core');
   const { evaluation, state } = fixture();
   const turn = state.view.turns[0];
@@ -703,7 +730,9 @@ test('six-dimensional ratings reject null, unsupported scores and invented evide
 });
 
 test('an empty model retry goal is filled locally without another model request', async () => {
-  const { createReportAnalysis } = await import('../../code/backend/src/modules/reports/analysis');
+  const { createReportAnalysis } = await import(
+    '../../code/backend/src/modules/reports/agent/core/tools'
+  );
   const { turn, evaluation } = fixture();
   let calls = 0;
   const analysis = createReportAnalysis(async (_kind, schema) => {
@@ -733,7 +762,9 @@ test('an empty model retry goal is filled locally without another model request'
 });
 
 test('compact summary schema rejects unknown evidence IDs after resolution', async () => {
-  const { createReportAnalysis } = await import('../../code/backend/src/modules/reports/analysis');
+  const { createReportAnalysis } = await import(
+    '../../code/backend/src/modules/reports/agent/core/tools'
+  );
   const { evaluation } = fixture();
   const analysis = createReportAnalysis(async (_kind, schema, input) => {
     assert.equal('dimension_evaluations' in (input as object), false);
@@ -753,7 +784,9 @@ test('compact summary schema rejects unknown evidence IDs after resolution', asy
 });
 
 test('summary links improvements from checked gap IDs even when the model copies a wrong turn ID', async () => {
-  const { createReportAnalysis } = await import('../../code/backend/src/modules/reports/analysis');
+  const { createReportAnalysis } = await import(
+    '../../code/backend/src/modules/reports/agent/core/tools'
+  );
   const { evaluation } = fixture();
   const analysis = createReportAnalysis(async (_kind, schema) =>
     schema.parse({
@@ -776,7 +809,9 @@ test('summary links improvements from checked gap IDs even when the model copies
 
 test('summary schema stays compact as evidence grows and rejects wrong source kinds', async () => {
   const { z } = await import('zod');
-  const { createReportAnalysis } = await import('../../code/backend/src/modules/reports/analysis');
+  const { createReportAnalysis } = await import(
+    '../../code/backend/src/modules/reports/agent/core/tools'
+  );
   const { evaluation } = fixture();
   const sizes: number[] = [];
   for (const count of [1, 30]) {
