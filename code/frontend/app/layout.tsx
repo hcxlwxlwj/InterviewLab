@@ -17,6 +17,7 @@ const uiFont = localFont({
   display: 'swap',
   preload: true,
 });
+export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: { default: 'InterviewLab · 面试练习室', template: '%s · InterviewLab' },
   description: '从自己的项目出发，练习面试表达、应对追问，在复盘中找到下一次进步的方向。',

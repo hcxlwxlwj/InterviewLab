@@ -132,7 +132,21 @@ test(
         await delay(100);
       }
       assert.ok(ready, 'Next did not start: ' + output);
-      assert.match(await (await fetch(origin + '/login')).text(), /账号登录/);
+      const loginPage = await fetch(origin + '/login');
+      const loginHtml = await loginPage.text();
+      assert.match(loginHtml, /账号登录/);
+      const csp = loginPage.headers.get('content-security-policy') ?? '';
+      assert.match(csp, /default-src 'self'/);
+      assert.match(csp, /object-src 'none'/);
+      assert.match(csp, /frame-ancestors 'none'/);
+      const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+      assert.ok(nonce, 'CSP must contain a per-request nonce');
+      assert.ok(loginHtml.includes(`nonce="${nonce}"`), 'Next must apply the nonce to rendered scripts');
+      assert.equal(loginPage.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(loginPage.headers.get('x-frame-options'), 'DENY');
+      assert.equal(loginPage.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+      assert.match(loginPage.headers.get('permissions-policy') ?? '', /camera=\(self\)/);
+      assert.equal(loginPage.headers.get('cross-origin-resource-policy'), 'same-origin');
       assert.match(await (await fetch(origin + '/')).text(), /面试/);
       const live = await fetch(origin + '/api/v1/health');
       assert.equal(live.headers.get('x-interviewlab-mode'), 'backend-foundation');

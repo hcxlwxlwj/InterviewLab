@@ -85,9 +85,14 @@ export const auditEvents = pgTable(
     resource_id: text().notNull(),
     request_id: text().notNull(),
     outcome: text().notNull(),
+    ip_address: text('ip_address'),
+    user_agent: text('user_agent'),
     created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('audit_resource_idx').on(table.resource_id, table.created_at)],
+  (table) => [
+    index('audit_resource_idx').on(table.resource_id, table.created_at),
+    index('audit_created_idx').on(table.created_at),
+  ],
 );
 
 export const workerHeartbeats = pgTable(

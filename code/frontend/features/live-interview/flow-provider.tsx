@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useRouter } from 'next/navigation';
 import type { Interview, InterviewConfig } from '@interviewlab/core';
 import { useSession } from '../../components/session-provider';
+import { clearInterviewSessionStorage } from '../../lib/interview-storage';
 import { startPreparedInterview, type StartRequest } from './start-request';
 import { runInterviewEntry, type EntryRequest } from './entry-request';
 import { interviewsApi } from '../../lib/api/interviews';
@@ -106,6 +107,8 @@ export function InterviewFlowProvider({ children }: { children: ReactNode }) {
   const previousOwner = useRef(owner);
   useEffect(() => {
     if (previousOwner.current !== owner) {
+      if (previousOwner.current)
+        clearInterviewSessionStorage(undefined, { ownerId: previousOwner.current });
       previousOwner.current = owner;
       release();
       creation.current = null;
@@ -267,7 +270,17 @@ export function InterviewFlowProvider({ children }: { children: ReactNode }) {
     voiceRef.current.switchToText();
   }
   function abandon() {
-    if (current.current.view) abandoned.current.add(current.current.view.id);
+    if (current.current.view) {
+      abandoned.current.add(current.current.view.id);
+      clearInterviewSessionStorage(undefined, {
+        ownerId: owner || undefined,
+        interviewId: current.current.view.id,
+      });
+    } else if (owner) {
+      try {
+        sessionStorage.removeItem(`interviewlab:create:${owner}`);
+      } catch {}
+    }
     release();
     creation.current = null;
     startRequest.current = null;

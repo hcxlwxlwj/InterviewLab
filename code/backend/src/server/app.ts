@@ -1,6 +1,7 @@
 import { settingsModule } from '../modules/accounts/settings';
 import { materialsModule } from '../modules/resumes/routes';
 import { createMaterialsService } from '../modules/resumes/service';
+import { createClamAvScanner } from '../modules/resumes/pdf-scan';
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
@@ -15,6 +16,7 @@ import { z } from 'zod';
 import type { CapabilityView } from '@interviewlab/core';
 import { loadConfig, type BackendConfig } from '../foundation/config';
 import { installErrorHandler, unavailable } from '../foundation/errors';
+import { installAuditHook } from '../foundation/audit';
 import {
   requireIdentity,
   requireRole,
@@ -66,16 +68,24 @@ export async function buildApp(options: ApplicationOptions = {}) {
   });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
-  installErrorHandler(app);
   await app.register(websocket, { options: { maxPayload: 16384 } });
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('X-InterviewLab-Mode', 'backend-foundation');
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    reply.header('Cross-Origin-Resource-Policy', 'same-origin');
+    reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    if (config.PUBLIC_ORIGIN.startsWith('https://'))
+      reply.header('Strict-Transport-Security', 'max-age=31536000');
   });
   app.addHook('onSend', async (request, reply) => {
     reply.header('X-Request-Id', request.id);
   });
+  const auditError = database ? installAuditHook(app, database) : undefined;
+  installErrorHandler(app, auditError);
   if (database && !options.database) app.addHook('onClose', () => database.close());
 
   try {
@@ -97,7 +107,12 @@ export async function buildApp(options: ApplicationOptions = {}) {
     });
     const materials = interview?.materials ?? (database ? createMaterialsService(database) : undefined);
     const modules = [
-      ...[settingsModule(database, materials), materialsModule(materials)].filter(
+      ...[settingsModule(database, materials), materialsModule(materials, {
+        timeoutMs: config.PDF_PARSE_TIMEOUT_MS,
+        scan: config.PDF_SCAN_REQUIRED
+          ? createClamAvScanner(config.CLAMAV_HOST, config.CLAMAV_PORT)
+          : undefined,
+      })].filter(
         module => !options.modules?.some(custom => custom.name === module.name),
       ),
       jobsModule(createJobsService(publicCatalogRepository), database),

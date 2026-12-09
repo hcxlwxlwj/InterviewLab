@@ -30,6 +30,8 @@ def main():
     errors = [f"Missing course artifact: {name}" for name in REQUIRED if not (ROOT / name).exists()]
     allowed = {"requirements", "algorithm", "software", "mgmt", "retrospection"}
     for entry in (ROOT / "docs").iterdir():
+        if entry.name == ".DS_Store":
+            continue
         if (entry.is_dir() and entry.name not in allowed) or (entry.is_file() and entry.name != "README.md"):
             errors.append(f"Unexpected top-level documentation: {entry.relative_to(ROOT)}")
     for old_directory in ("docs/modules", "docs/software/modules"):

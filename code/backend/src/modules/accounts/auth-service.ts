@@ -7,6 +7,7 @@ import type { IdentityProvider } from '../../foundation/auth';
 import type { BackendConfig } from '../../foundation/config';
 import type { Database } from '../../database/connection';
 import { ServiceError } from '../../foundation/errors';
+import { writeAuditEvent } from '../../foundation/audit';
 import { authAccount, authRateLimit, authSession, authUser, authVerification } from './auth-schema';
 
 export function createAuthService(database: Database, config: BackendConfig) {
@@ -104,6 +105,7 @@ export function createAuthService(database: Database, config: BackendConfig) {
     });
     if (request.headers.cookie) headers.set('cookie', request.headers.cookie);
     if (request.headers.origin) headers.set('origin', request.headers.origin);
+    const signOutOwner = path === 'sign-out' ? (await session(request.headers))?.user.id : undefined;
     let response: Response;
     try {
       response = await auth.handler(
@@ -163,8 +165,21 @@ export function createAuthService(database: Database, config: BackendConfig) {
         );
       throw new ServiceError('unsupported_input', 400, 'Invalid authentication request');
     }
+    const cookies = response.headers.getSetCookie();
+    let ownerId = signOutOwner;
+    if (!ownerId && path !== 'sign-out') {
+      const sessionHeaders = new Headers();
+      for (const cookie of cookies) sessionHeaders.set('cookie', cookie.split(';')[0]);
+      ownerId = (await auth.api.getSession({ headers: sessionHeaders }))?.user.id;
+    }
+    await writeAuditEvent(database, {
+      ownerId: ownerId ?? 'anonymous',
+      action: path === 'sign-in/email' ? 'auth.sign_in' : path === 'sign-up/email' ? 'auth.sign_up' : 'auth.sign_out',
+      request,
+      outcome: 'succeeded',
+    });
     // Never return Better Auth's token-bearing JSON to the browser.
-    return response.headers.getSetCookie();
+    return cookies;
   };
   return {
     session,
