@@ -35,4 +35,7 @@ __pycache__/
 Thumbs.db
 *.log
 
+# WorkBuddy local workspace data
+.workbuddy/
+
 .env.personal
