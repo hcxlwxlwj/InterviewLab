@@ -66,15 +66,12 @@ test('feedback exposes verbatim revision-linked examples, actionable practice an
   const html = renderToStaticMarkup(
     React.createElement(DeliveryFeedbackPanel, { feedback: result, interview }),
   );
-  assert.match(html, /下次练习/);
-  assert.match(html, /改写示例/);
-  assert.match(html, /Toastmasters/);
+  assert.equal(html, '');
   const printed = reportExportHtml(interview, {
     ...emptyReport({ view: interview }, randomUUID()),
     delivery_feedback: result,
   });
-  assert.match(printed, /下次练习/);
-  assert.match(printed, /doi.org/);
+  assert.doesNotMatch(printed, /表达与视频改进建议|通用练习方法/);
 });
 test('single fillers, meaningful terms and clean answers are not diagnosed; absent media never generates posture or volume conclusions', () => {
   const interview = fixture();
@@ -115,6 +112,18 @@ test('video advice excludes dark/uncertain posture, cites actual samples and doe
   const result = buildDeliveryFeedback(interview, undefined, video);
   assert.equal(result.status, 'partial');
   const down = result.recommendations.find((r) => r.id === 'video:head_down')!;
+  const html = renderToStaticMarkup(
+    React.createElement(DeliveryFeedbackPanel, { feedback: result, interview }),
+  );
+  assert.match(html, /视频观察/);
+  assert.ok(html.includes(down.title));
+  assert.doesNotMatch(html, /观察依据|采样时间|下次练习|参考资料|通用练习|无需全程盯镜头/);
+  const printed = reportExportHtml(interview, {
+    ...emptyReport({ view: interview }, randomUUID()),
+    delivery_feedback: result,
+  });
+  assert.ok(printed.includes(down.title));
+  assert.doesNotMatch(printed, /表达与视频改进建议|观察依据：|下次练习：/);
   assert.equal(down.evidence.length, 1);
   assert.match(down.advice, /无需全程盯镜头/);
   assert.match(down.observation, /2张.*1张/);

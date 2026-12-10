@@ -66,6 +66,10 @@ const environmentSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  VOICE_PROXY_URL: optionalUrl.refine(
+    (value) => !value || ['http:', 'https:'].includes(new URL(value).protocol),
+    'Voice proxy requires HTTP or HTTPS',
+  ),
   VOLC_ASR_API_KEY: z
     .string()
     .optional()
