@@ -1,6 +1,5 @@
 'use client';
 import { DeliveryFeedbackPanel } from './report-delivery';
-import { VoiceAnalysisPanel } from './report-voice';
 import { useState, type ReactNode } from 'react';
 import {
   FEEDBACK_DIMENSIONS,
@@ -207,7 +206,6 @@ export function ReportOverview({
             />
           )}
           <DeliveryFeedbackPanel feedback={report.delivery_feedback} interview={interview} />
-          <VoiceAnalysisPanel analysis={report.voice_analysis} interview={interview} />
         </div>
       </div>
     </>

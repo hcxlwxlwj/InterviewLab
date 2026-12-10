@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import WebSocket from 'ws';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import type { BackendConfig } from '../../../foundation/config';
 import { ServiceError } from '../../../foundation/errors';
 
@@ -69,9 +70,10 @@ export function decodeVoicePacket(data: Buffer): {
   const json = data[2] >> 4 === 1 ? JSON.parse(payload.toString('utf8')) : null;
   return { event, last: Boolean(flags & 2), payload, json };
 }
-function connect(url: string, key: string, resource: string): Promise<WebSocket> {
+function connect(url: string, key: string, resource: string, proxyUrl?: string): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url, {
+      agent: proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined,
       handshakeTimeout: 10000,
       maxPayload: MAX_FRAME,
       headers: {
@@ -102,6 +104,7 @@ export function createVolcengineVoice(config: BackendConfig): VoiceProvider {
         'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async',
         config.VOLC_ASR_API_KEY!,
         config.VOLC_ASR_RESOURCE_ID,
+        config.VOICE_PROXY_URL,
       );
       let closed = false,
         finishing = false;
@@ -187,6 +190,7 @@ export function createVolcengineVoice(config: BackendConfig): VoiceProvider {
         'wss://openspeech.bytedance.com/api/v3/tts/unidirectional/stream',
         config.VOLC_TTS_API_KEY!,
         config.VOLC_TTS_RESOURCE_ID,
+        config.VOICE_PROXY_URL,
       );
       if (signal.aborted) {
         socket.terminate();

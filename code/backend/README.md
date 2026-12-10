@@ -72,6 +72,8 @@ PostgreSQL 16 仅映射本机 5433。示例是公开本地凭证，生产必须�
 
 入口从仓库根 .env 加载，显式环境变量优先；范围见 src/foundation/config.ts。API 启动不迁移应用表。应用表通过追加迁移 db:migrate 建立；首次 worker 启动会初始化/升级 pg-boss 自有 pgboss schema，部署升级前应审核版本。
 
+实时语音的 ASR/TTS WebSocket 默认直连，不自动使用操作系统代理。若本机依赖 HTTP 代理联网，在根 `.env` 设置 `VOICE_PROXY_URL=http://127.0.0.1:实际代理端口` 后重启 API；直连环境留空。此配置只影响语音服务，不改变数据库或浏览器请求路径。
+
 worker 入口已注册面试规划/推进、逐题报告、比较，以及独立队列的简历分析/面前规划处理器，并每秒处理期限、最终失败和报告汇总。默认 ecnu-plus，配置项及当前真实流程见[文字面试接入](../../docs/software/interview-agent-implementation.md)。没有 LLM_API_KEY 时能力明确不可用，不能把心跳当成模型成功。未注册类型仍显式失败。
 
 停止本项目数据库可执行 docker compose -f code/backend/compose.yaml stop；卷保留。不要删除其他成员的数据库或使用生产数据测试。

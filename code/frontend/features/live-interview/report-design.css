@@ -1745,15 +1745,74 @@
   margin-top: 14px;
 }
 
-.report-delivery { margin-top: 24px; }
-.report-delivery-card { padding: 20px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
-.report-delivery-card h3 { margin: 0 0 12px; }
-.report-delivery-card p { margin: 10px 0; }
-.report-delivery-observation { color: var(--muted); }
-.report-delivery-practice, .report-delivery-rewrite { padding: 14px 18px; background: #fff7e5; border-radius: 8px; }
-.report-delivery .field-help { font-size: 13px; color: var(--muted); }
-.report-delivery a { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
-.report-delivery details { margin-top: 16px; }
+.real-report-page .report-stack > .report-delivery,
+.report-delivery.panel {
+  padding: 22px 24px;
+  border: 1px solid #e2e9e5;
+  border-radius: 16px;
+  background: #fff;
+}
+.report-delivery-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.report-delivery-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 10px;
+  color: #548879;
+  background: #edf4f0;
+}
+.real-report-page .report-stack .report-delivery h2,
+.report-delivery h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+.report-delivery .report-delivery-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.real-report-page .report-stack .report-delivery-item,
+.report-delivery .report-delivery-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f5f8f6;
+  color: #536862;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.report-delivery-number {
+  flex: 0 0 22px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #548879;
+}
+@media (max-width: 540px) {
+  .real-report-page .report-stack > .report-delivery,
+  .report-delivery.panel { padding: 18px; }
+  .real-report-page .report-stack .report-delivery h2,
+  .report-delivery h2 { font-size: 21px; }
+}
+
+
 
 .report-back-link {
   display: inline-flex;
