@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from './session-provider';
 import { authClient } from '../lib/api/auth';
+import { clearInterviewSessionStorage } from '../lib/interview-storage';
 import { Button } from './ui/button';
 
 export function AccountControls() {
@@ -31,6 +32,9 @@ export function AccountControls() {
           setError('');
           try {
             await authClient.signOut();
+            clearInterviewSessionStorage(
+              typeof sessionStorage === 'undefined' ? null : sessionStorage,
+            );
             router.replace('/');
             await refresh();
           } catch {

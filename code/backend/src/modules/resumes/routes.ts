@@ -1,4 +1,4 @@
-import { extractPdf } from './pdf';
+import { extractPdf, type PdfOptions } from './pdf';
 import { z } from 'zod';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { BackendModule } from '../contracts';
@@ -21,7 +21,7 @@ const material = input.extend({
   created_at: z.string(),
 });
 const params = z.object({ id: z.string().uuid() });
-export function materialsModule(service?: MaterialsService): BackendModule {
+export function materialsModule(service?: MaterialsService, pdf: PdfOptions = {}): BackendModule {
   return {
     name: 'resumes',
     async register(instance, context) {
@@ -44,7 +44,7 @@ export function materialsModule(service?: MaterialsService): BackendModule {
         },
         async (request) => {
           await context.requireIdentity(request);
-          return { text: await extractPdf(request.body.data) };
+          return { text: await extractPdf(request.body.data, pdf) };
         },
       );
       const get = () => {

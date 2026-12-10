@@ -2,7 +2,6 @@
 import { JOB_CATEGORIES } from '@interviewlab/backend/content';
 import {
   STAGE_LABELS,
-  type CareerStage,
   type JobTemplate,
   type ContentSource,
 } from '@interviewlab/core';
@@ -20,8 +19,7 @@ export function JobLibrary() {
   const params = useSearchParams();
   const [cursor, setCursor] = useState('');
   const [query, setQuery] = useState(''),
-    [category, setCategory] = useState(params.get('category') ?? ''),
-    [stage, setStage] = useState<CareerStage | ''>('');
+    [category, setCategory] = useState(params.get('category') ?? '');
   useEffect(() => {
     setCategory(params.get('category') ?? '');
     setCursor('');
@@ -31,17 +29,16 @@ export function JobLibrary() {
       const querystring = new URLSearchParams({ limit: '20' });
       if (query) querystring.set('search', query);
       if (category) querystring.set('category', category);
-      if (stage) querystring.set('stage', stage);
       if (cursor) querystring.set('cursor', cursor);
       return jobsApi.list(querystring.toString(), signal);
     },
-    [query, category, stage, cursor],
+    [query, category, cursor],
   );
   const resource = useLiveResource(load, () => false);
   const categoriesLoad = useCallback((signal: AbortSignal) => jobsApi.categories(signal), []);
   const categories = useLiveResource(categoriesLoad, () => false);
   const jobs = resource.value?.items ?? [];
-  const showingDirections = !category && !query.trim() && !stage;
+  const showingDirections = !category && !query.trim();
   return (
     <>
       <Header />
@@ -64,23 +61,6 @@ export function JobLibrary() {
                   }}
                 />
               </label>
-              <div className="row-actions">
-                <span>适用阶段</span>
-                <div className="segmented" role="group" aria-label="筛选适用阶段">
-                  {(['', 'internship', 'campus'] as const).map((s) => (
-                    <button
-                      key={s}
-                      aria-pressed={stage === s}
-                      onClick={() => {
-                        setStage(s);
-                        setCursor('');
-                      }}
-                    >
-                      {s ? STAGE_LABELS[s] : '全部'}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
           </div>
         </section>

@@ -1,6 +1,7 @@
 import type { MemberRole, RequestIdentity } from '@interviewlab/core';
 import type { FastifyRequest } from 'fastify';
 import { ServiceError, unavailable } from './errors';
+import { rememberIdentity } from './audit';
 
 /** Arbitrary request headers never establish identity. */
 export interface IdentityProvider {
@@ -10,6 +11,7 @@ export async function requireIdentity(request: FastifyRequest, provider?: Identi
   if (!provider) throw unavailable('Authentication');
   const identity = await provider.authenticate(request.headers);
   if (!identity) throw new ServiceError('unauthorized', 401, 'Sign in required');
+  rememberIdentity(request, identity);
   return identity;
 }
 export function requireSameOrigin(request: FastifyRequest, trustedOrigin: string) {

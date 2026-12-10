@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { AuthSession } from '@interviewlab/core';
 import { authClient } from '../lib/api/auth';
 import { ApiClientError, SESSION_CHANGED, SESSION_INVALIDATED } from '../lib/api/http';
+import { clearInterviewSessionStorage } from '../lib/interview-storage';
 
 type SessionState =
   | { status: 'loading'; session: null }
@@ -17,6 +18,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading', session: null });
   const sequence = useRef(0);
   const pending = useRef<AbortController | null>(null);
+  const activeOwner = useRef<string | null>(null);
   const refresh = useCallback(async () => {
     const current = ++sequence.current;
     pending.current?.abort();
@@ -24,10 +26,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     pending.current = controller;
     try {
       const session = await authClient.session(controller.signal);
-      if (current === sequence.current)
+      if (current === sequence.current) {
+        const nextOwner = session?.user.id ?? null;
+        if (!nextOwner) {
+          if (activeOwner.current) clearInterviewSessionStorage();
+        } else if (activeOwner.current && activeOwner.current !== nextOwner) {
+          clearInterviewSessionStorage(undefined, { ownerId: activeOwner.current });
+        }
+        activeOwner.current = nextOwner;
         setState(
           session ? { status: 'signed_in', session } : { status: 'signed_out', session: null },
         );
+      }
       return current === sequence.current ? session : null;
     } catch (error) {
       if (current !== sequence.current || controller.signal.aborted) return null;

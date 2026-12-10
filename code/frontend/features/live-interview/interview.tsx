@@ -4,6 +4,7 @@ import { INTERVIEW_MAX_ANSWER, interviewDurationMinutes, type Interview } from '
 import { useRouter } from 'next/navigation';
 import { interviewsApi } from '../../lib/api/interviews';
 import { useSession } from '../../components/session-provider';
+import { clearInterviewSessionStorage } from '../../lib/interview-storage';
 import { Brand, Header, Loading, Modal } from '../../components/shared';
 import { CommandNotice, ErrorNotice, SessionGate, useLiveCommand, useLiveResource } from './common';
 
@@ -107,6 +108,10 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
   const activityStage = interviewActivityStage(v, text, voice);
   useInterviewActivity(v, activityStage);
   function openAnalysis() {
+    clearInterviewSessionStorage(undefined, {
+      ownerId: userId || undefined,
+      interviewId: id,
+    });
     flow.release();
     router.replace(`/interview/${id}/analysis`);
   }

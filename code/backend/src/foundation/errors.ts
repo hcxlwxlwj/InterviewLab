@@ -1,5 +1,5 @@
 import type { ApiError } from '@interviewlab/core';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 export class ServiceError extends Error {
   constructor(
     public readonly code: string,
@@ -13,9 +13,12 @@ export class ServiceError extends Error {
 export const unavailable = (name: string) =>
   new ServiceError('capability_unavailable', 501, name + ' is not connected');
 
-export function installErrorHandler(app: FastifyInstance) {
+export function installErrorHandler(
+  app: FastifyInstance,
+  audit?: (request: FastifyRequest, error: Error & { statusCode?: number }) => Promise<void>,
+) {
   app.setErrorHandler(
-    (
+    async (
       error: Error & { validation?: unknown; statusCode?: number; code?: string },
       request,
       reply,
@@ -36,6 +39,7 @@ export function installErrorHandler(app: FastifyInstance) {
         request.log.error({ error_type: error.name }, 'Unhandled server error');
         failure = new ServiceError('internal_error', 500, 'Internal server error');
       }
+      await audit?.(request, error);
       const body: ApiError = {
         code: failure.code,
         message: failure.message,

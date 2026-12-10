@@ -77,6 +77,14 @@ async function login() {
     payload: { email, password },
   });
   assert.equal(response.statusCode, 200, response.body);
+  const audit = await database.pool.query(
+    "SELECT owner_id,action,outcome,ip_address FROM audit_events WHERE request_id=$1",
+    [response.headers['x-request-id']],
+  );
+  assert.equal(audit.rows[0]?.owner_id, user.id);
+  assert.equal(audit.rows[0]?.action, 'auth.sign_in');
+  assert.equal(audit.rows[0]?.outcome, 'succeeded');
+  assert.ok(audit.rows[0]?.ip_address);
   const cookies = response.headers['set-cookie'];
   assert.ok(cookies);
   const values = Array.isArray(cookies) ? cookies : [cookies];
@@ -239,6 +247,13 @@ test('origin policy rejects missing and foreign origins before authentication; r
     payload: { email, password: 'incorrect' },
   });
   assert.equal(bad.statusCode, 401, bad.body);
+  const failedAudit = await database.pool.query(
+    "SELECT owner_id,action,outcome FROM audit_events WHERE request_id=$1",
+    [bad.headers['x-request-id']],
+  );
+  assert.equal(failedAudit.rows[0]?.owner_id, 'anonymous');
+  assert.equal(failedAudit.rows[0]?.action, 'auth.sign_in');
+  assert.equal(failedAudit.rows[0]?.outcome, 'failed');
   assert.deepEqual(Object.keys(bad.json()).sort(), ['code', 'message', 'request_id', 'retryable']);
   assert.ok(!bad.body.includes(email));
 });

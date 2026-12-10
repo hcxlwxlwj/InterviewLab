@@ -27,6 +27,13 @@ const environmentSchema = z.object({
   EMBEDDING_MODEL: z.literal('ecnu-embedding-small').default('ecnu-embedding-small'),
   DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(50).default(10),
   DATABASE_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(3000),
+  PDF_SCAN_REQUIRED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  CLAMAV_HOST: z.string().min(1).default('127.0.0.1'),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+  PDF_PARSE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(15000),
   BODY_LIMIT_BYTES: z.coerce.number().int().min(1024).max(10485760).default(1048576),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(3),
   WORKER_PREPARATION_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
@@ -118,6 +125,17 @@ export function loadConfig(env: Record<string, unknown> = process.env): BackendC
   }
   if (config.DATABASE_URL && !/^postgres(ql)?:\/\//.test(config.DATABASE_URL)) {
     throw new ConfigurationError('Invalid configuration: DATABASE_URL must use PostgreSQL');
+  }
+  if (config.NODE_ENV === 'production') {
+    for (const [name, value] of [
+      ['DATABASE_URL', config.DATABASE_URL],
+      ['KNOWLEDGE_DATABASE_URL', config.KNOWLEDGE_DATABASE_URL],
+    ] as const) {
+      if (value && new URL(value).searchParams.get('sslmode') !== 'verify-full')
+        throw new ConfigurationError(`Invalid configuration: ${name} requires sslmode=verify-full`);
+    }
+    if (!config.PDF_SCAN_REQUIRED)
+      throw new ConfigurationError('Invalid configuration: production requires PDF_SCAN_REQUIRED=true');
   }
   if (config.WORKER_STALE_MS <= config.WORKER_HEARTBEAT_MS * 2) {
     throw new ConfigurationError(

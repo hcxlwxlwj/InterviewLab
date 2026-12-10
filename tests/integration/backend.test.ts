@@ -13,6 +13,11 @@ test('real backend starts without a database and separates liveness/readiness/ca
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.json(), { status: 'ok' });
   assert.equal(response.headers['x-interviewlab-mode'], 'backend-foundation');
+  assert.equal(response.headers['x-content-type-options'], 'nosniff');
+  assert.equal(response.headers['x-frame-options'], 'DENY');
+  assert.equal(response.headers['referrer-policy'], 'no-referrer');
+  assert.match(String(response.headers['permissions-policy'] ?? ''), /camera=\(\)/);
+  assert.match(String(response.headers['content-security-policy'] ?? ''), /frame-ancestors 'none'/);
   assert.ok(response.headers['x-request-id']);
   const ready = await app.inject('/api/v1/health/ready');
   assert.equal(ready.statusCode, 503);
@@ -304,6 +309,19 @@ test('unconfigured authentication is explicit and every module write shares the 
 
 test('configuration rejects invalid values without disclosing secrets; digest canonicalizes JSON', () => {
   assert.throws(() => loadConfig({ API_PORT: 0 }), /API_PORT/);
+  assert.throws(
+    () => loadConfig({ NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db' }),
+    /sslmode=verify-full/,
+  );
+  assert.throws(() => loadConfig({ NODE_ENV: 'production', PDF_SCAN_REQUIRED: 'false' }), /PDF_SCAN_REQUIRED/);
+  assert.equal(
+    loadConfig({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://local/db?sslmode=verify-full',
+      PDF_SCAN_REQUIRED: 'true',
+    }).PDF_PARSE_TIMEOUT_MS,
+    15000,
+  );
   assert.equal(loadConfig({}).WORKER_REPORT_CONCURRENCY, 3);
   assert.equal(loadConfig({ WORKER_REPORT_CONCURRENCY: 6 }).WORKER_REPORT_CONCURRENCY, 6);
   assert.throws(() => loadConfig({ WORKER_REPORT_CONCURRENCY: 0 }), /WORKER_REPORT_CONCURRENCY/);
