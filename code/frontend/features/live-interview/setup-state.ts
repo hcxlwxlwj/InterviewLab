@@ -70,6 +70,15 @@ export function initialInterviewConfiguration(
   );
 }
 
+export function resetInterviewConfiguration(
+  job: JobTemplate,
+  settings: PersonalSettings | null,
+  materials: PersonalMaterial[],
+): InterviewConfig {
+  const fresh = initialInterviewConfiguration(job, null);
+  return settings ? applyInterviewDefaults(fresh, settings, materials, new Set()) : fresh;
+}
+
 export function interviewSetupPath(jobId?: string): string {
   return jobId ? `/interview/setup?job=${encodeURIComponent(jobId)}` : '/interview/setup';
 }

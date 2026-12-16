@@ -16,6 +16,7 @@ import {
   aggregateFeedbackObservations,
   isQuestionScoringVersion,
   questionScores,
+  reportEvidenceCoverage,
   aggregateQuestionAssessments,
   weightedQuestionScore,
   weightedObservedScore,
@@ -347,6 +348,7 @@ function applyQuestionScoring(
     return synthesis?.evidence_refs.length ? synthesis : a;
   });
   report.feedback_assessments = display;
+  report.overall_score = questionOverallScore(report, { wholeSession, complete, practice, hr });
   if (wholeSession && report.analysis_metadata) {
     report.analysis_metadata = {
       ...report.analysis_metadata,
@@ -359,9 +361,13 @@ function applyQuestionScoring(
       report.is_partial = true;
       report.coverage += ' 本场题量已用完，部分维度缺少可评分的回答。';
     }
-    report.coverage += ' 整场按固定六维评价本场展示，未体现维度计0分；不据此推断未展示的真实能力。';
+    const coverage = reportEvidenceCoverage(report);
+    if (coverage) {
+      const questions = new Set(state.view.turns.map((turn) => turn.main_question_index)).size;
+      report.coverage += ` 共 ${questions} 道主问题，其中 ${coverage.scoredQuestions} 道有评分依据。已观察维度的权重合计 ${coverage.observedWeight}/100。`;
+    }
+    report.coverage += ' 整场按固定六维权重计分。未展示的维度按 0 分计入，不代表实际能力。';
   }
-  report.overall_score = questionOverallScore(report, { wholeSession, complete, practice, hr });
   report.scoring_status = sessionAssessments.length ? 'experimental' : 'uncalibrated';
   if (report.summary && sessionAssessments.length)
     report.summary = {

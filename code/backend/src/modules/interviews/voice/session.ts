@@ -5,7 +5,13 @@ import type {
   VoiceClientEvent,
   VoiceServerEvent,
 } from '@interviewlab/core';
-import { INTERVIEW_MAX_ANSWER, interviewDeadline, VoiceStatistics } from '@interviewlab/core';
+import {
+  INTERVIEW_MAX_ANSWER,
+  interviewDeadline,
+  maskSensitiveAnswer,
+  interviewRequestLimit,
+  VoiceStatistics,
+} from '@interviewlab/core';
 import type { LiveInterviewsService } from '../service';
 import { ServiceError } from '../../../foundation/errors';
 import type { AsrStream, VoiceProvider } from './volcengine';
@@ -489,7 +495,7 @@ export class InterviewVoiceSession {
           if (text.trim()) this.capturedTurn ??= this.view.turns.at(-1)!.id;
           this.send({
             type: 'transcript',
-            text,
+            text: maskSensitiveAnswer(text),
             final: result.final,
             turn_id: this.capturedTurn ?? this.listeningTurn,
           });
@@ -530,8 +536,12 @@ export class InterviewVoiceSession {
   private async submit() {
     clearTimeout(this.timer);
     if (this.talking || this.hold || this.closed || this.speech) return;
-    const text = this.text.trim();
-    if (!text) {
+    const text = maskSensitiveAnswer(this.text.trim());
+    if (!text || interviewRequestLimit(text)) {
+      // Leave the transcript visible as an explanation, but start the next
+      // utterance fresh on the same question, without submitting a non-answer.
+      this.text = '';
+      if (text) this.resetStatistics(null);
       this.manual = false;
       this.committedTurn = null;
       this.capturedTurn = null;
@@ -734,7 +744,7 @@ export class InterviewVoiceSession {
       Boolean(
         turn?.answer_status === 'answered' &&
           this.text.trim() &&
-          turn.answer_text?.includes(this.text.trim()),
+          turn.answer_text?.includes(maskSensitiveAnswer(this.text.trim())),
       ),
     );
     this.closed = true;

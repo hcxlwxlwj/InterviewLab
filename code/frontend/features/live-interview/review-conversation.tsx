@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import type { InterviewTurn } from '@interviewlab/core';
+import { maskSensitiveAnswer, type InterviewTurn } from '@interviewlab/core';
 
 export function ReviewConversationTurn({
   turn,
@@ -31,7 +31,10 @@ export function ReviewConversationTurn({
         </span>
         <div className="review-message-content">
           <span className="review-speaker">面试官</span>
-          <div className="review-bubble">{turn.text}</div>
+          <div className="review-bubble">{maskSensitiveAnswer(turn.text)}</div>
+          {turn.follow_up_index > 0 && !turn.source_refs?.length && (
+            <small>本次追问未附外部资料来源，请结合原回答核对。</small>
+          )}
         </div>
       </div>
       <div className="review-message review-message-candidate">
@@ -44,7 +47,7 @@ export function ReviewConversationTurn({
             className={`review-bubble ${turn.answer_status === 'answered' ? '' : 'review-bubble-empty'}`}
           >
             {turn.answer_status === 'answered'
-              ? turn.answer_text
+              ? maskSensitiveAnswer(turn.answer_text ?? '')
               : turn.answer_status === 'skipped'
                 ? '已跳过这道题'
                 : '这道题未提交回答'}

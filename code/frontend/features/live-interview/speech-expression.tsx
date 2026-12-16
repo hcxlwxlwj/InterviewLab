@@ -1,7 +1,9 @@
-import type {
-  InterviewReport,
-  InterviewTurn,
-  SpeechExpressionObservation,
+import {
+  maskSensitiveAnswer,
+  maskedEvidenceQuote,
+  type InterviewReport,
+  type InterviewTurn,
+  type SpeechExpressionObservation,
 } from '@interviewlab/core';
 
 const categories: Record<SpeechExpressionObservation['kind'], string> = {
@@ -47,7 +49,7 @@ export function SpeechExpression({
               {Boolean(item.clustered_count) && (
                 <p>其中 {item.clustered_count} 处为连续填充音，每组计一次。</p>
               )}
-              <blockquote>{item.example.quote}</blockquote>
+              <blockquote>{maskedEvidenceQuote(item.example, turns)}</blockquote>
               {turn && (
                 <button
                   type="button"
@@ -59,7 +61,9 @@ export function SpeechExpression({
                 </button>
               )}
             </details>
-            {item.suggestion && <p className="speech-tip">{item.suggestion}</p>}
+            {item.suggestion && (
+              <p className="speech-tip">{maskSensitiveAnswer(item.suggestion)}</p>
+            )}
           </article>
         );
       })}

@@ -22,6 +22,8 @@ import {
   interviewAbsoluteDeadline,
   interviewTimeDecision,
   interviewOpening,
+  maskSensitiveAnswer,
+  interviewRequestLimit,
   canSuggestInterviewFinish,
   nextQuestionPosition,
   type InterviewConfig,
@@ -255,12 +257,17 @@ export function createInterviewsService(
   }
   function answer(state: InterviewState, turnId: string, text: string | null) {
     const turn = currentTurn(state, turnId);
+    const limit = text && interviewRequestLimit(text);
+    if (limit)
+      throw new ServiceError('unsupported_input', 400, limit + '请按自己的理解作答或跳过本题。');
     const now = new Date().toISOString();
     turn.presented_at ??= now;
     turn.answered_at = now;
     turn.revision = 1;
     turn.answer_status = text === null ? 'skipped' : 'answered';
-    turn.answer_text = text;
+    // Normal submissions and closing drafts must use the same text for storage,
+    // interviewer context, scoring and evidence quotes.
+    turn.answer_text = text === null ? null : maskSensitiveAnswer(text);
     state.view.clarification = null;
   }
   function waitForTimeDecision(state: InterviewState) {
@@ -801,7 +808,7 @@ export function createInterviewsService(
         if (body.final_answer) {
           const turn = state.view.turns.at(-1);
           if (turn?.id === body.final_answer.turn_id && turn.answer_status === 'answered') {
-            if (turn.answer_text?.trim() !== body.final_answer.text.trim())
+            if (turn.answer_text?.trim() !== maskSensitiveAnswer(body.final_answer.text.trim()))
               throw invalid('本题回答已经提交，不能追加或修改；可直接结束面试。');
           } else {
             answer(state, body.final_answer.turn_id, body.final_answer.text);

@@ -45,6 +45,9 @@ interface Props {
   ended: boolean;
   saveLabel: string;
   draftHint?: string;
+  draftAction?: ReactNode;
+  answerNotice?: ReactNode;
+  restricted?: boolean;
   explanation?: string | null;
   notice?: ReactNode;
   conversationNotice?: ReactNode;
@@ -267,17 +270,19 @@ export function InterviewWorkspace(p: Props) {
             )}
             {p.voiceView && p.conversationNotice}
             {p.workspace}
+            {p.answerNotice}
             {!p.voiceView && (
               <form
                 className="answer-composer"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (p.canAnswer && p.draft.trim()) p.onSubmit();
+                  if (p.canAnswer && !p.restricted && p.draft.trim()) p.onSubmit();
                 }}
               >
                 <div className="composer-heading">
                   <label htmlFor="answer">你的回答</label>
                   <span>{p.voiceActive ? '语音转写 · 麦克风已开启' : '文字作答 · 麦克风关闭'}</span>
+                  {p.draftAction}
                 </div>
                 <textarea
                   id="answer"
@@ -302,7 +307,7 @@ export function InterviewWorkspace(p: Props) {
                       !e.nativeEvent.isComposing
                     ) {
                       e.preventDefault();
-                      if (p.canAnswer && p.draft.trim()) p.onSubmit();
+                      if (p.canAnswer && !p.restricted && p.draft.trim()) p.onSubmit();
                     }
                   }}
                 />
@@ -337,7 +342,11 @@ export function InterviewWorkspace(p: Props) {
                       <SkipForward size={14} />
                       跳过
                     </Button>
-                    <Button type="submit" size="sm" disabled={!p.canAnswer || !p.draft.trim()}>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!p.canAnswer || p.restricted || !p.draft.trim()}
+                    >
                       提交回答
                       <ArrowUp size={15} />
                     </Button>

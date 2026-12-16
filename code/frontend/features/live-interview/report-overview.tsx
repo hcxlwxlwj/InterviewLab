@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import {
   FEEDBACK_DIMENSIONS,
   feedbackScore,
+  maskSensitiveAnswer,
   reportFeedback,
   type Interview,
   type InterviewReport,
@@ -15,6 +16,8 @@ import { printReport } from './report-export';
 import { ReportInsights } from './report-insights';
 import { SpeechExpression } from './speech-expression';
 import { ReportBackLink, ReportNavigation } from './report-navigation';
+import { EvidenceLink, ReportEvidence } from './report-evidence';
+import { ReportGuidance } from './report-guidance';
 
 function ReportHeading({ interview, report }: { interview: Interview; report: InterviewReport }) {
   const id = interview.id;
@@ -59,6 +62,7 @@ function ReportHeading({ interview, report }: { interview: Interview; report: In
           </div>
         </div>
       </div>
+      <ReportGuidance interview={interview} report={report} />
       <ReportNavigation id={id} current="overview" />
       {exportError && <p role="alert">{exportError}</p>}
     </>
@@ -136,48 +140,35 @@ export function ReportOverview({
   const scoringPending = (report.analysis_progress?.pending ?? 0) > 0;
   const assessments = scoringPending ? [] : (reportFeedback(report)?.assessments ?? []);
   return (
-    <>
+    <ReportEvidence turns={interview.turns} onSelect={onSelect}>
       <ReportHeading interview={interview} report={report} />
       {children}
       <div className="report-grid">
         <div className="report-stack">
           {scoringPending && <Generating>正在整理各维度评分</Generating>}
-          {!!assessments.length && (
+          {!scoringPending && (
             <div className="report-visual-row">
-              <section className="panel score-panel" aria-label="六维能力画像">
-                <h2>能力画像</h2>
-                <AbilityRadar
-                  feedback={report.summary}
-                  assessments={report.feedback_assessments}
-                  pending={reportPending}
-                />
-                <details className="dimension-review">
-                  <summary>查看维度评语和回答原文</summary>
-                  {assessments.map((a) => (
-                    <article key={a.dimension}>
-                      <h3>{FEEDBACK_DIMENSIONS.find((d) => d.key === a.dimension)?.short}</h3>
-                      <p>{a.text}</p>
-                      {a.evidence_refs.map((ref) => {
-                        const turn = interview.turns.find(
-                          (t) => t.id === ref.turn_id && t.revision === ref.revision,
-                        );
-                        return (
-                          turn && (
-                            <button
-                              type="button"
-                              className="report-insight-link"
-                              key={turn.id + ref.quote}
-                              onClick={() => onSelect(turn.id)}
-                            >
-                              第 {turn.main_question_index} 题 · “{ref.quote}”
-                            </button>
-                          )
-                        );
-                      })}
-                    </article>
-                  ))}
-                </details>
-              </section>
+              {!!assessments.length && (
+                <section className="panel score-panel" aria-label="能力画像">
+                  <h2>能力画像</h2>
+                  <AbilityRadar
+                    feedback={report.summary}
+                    assessments={assessments}
+                    observations={report.feedback_observations}
+                    pending={reportPending}
+                  />
+                  <details className="dimension-review">
+                    <summary>查看维度评语和回答原文</summary>
+                    {assessments.map((a) => (
+                      <article key={a.dimension}>
+                        <h3>{FEEDBACK_DIMENSIONS.find((d) => d.key === a.dimension)?.short}</h3>
+                        <p>{maskSensitiveAnswer(a.text)}</p>
+                        <EvidenceLink refs={a.evidence_refs} />
+                      </article>
+                    ))}
+                  </details>
+                </section>
+              )}
               <QuestionCoverage
                 turns={interview.turns}
                 evaluations={report.evaluations}
@@ -208,6 +199,6 @@ export function ReportOverview({
           <DeliveryFeedbackPanel feedback={report.delivery_feedback} interview={interview} />
         </div>
       </div>
-    </>
+    </ReportEvidence>
   );
 }

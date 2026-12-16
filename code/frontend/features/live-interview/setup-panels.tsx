@@ -188,9 +188,7 @@ function SetupInteraction({ model }: { model: SetupConfiguration }) {
           开始时申请麦克风和摄像头权限，屏幕共享需手动开启。摄像头默认仅本机预览，在视频房间同意画面分析后才上传低频截图；不录像，共享画面不上传。
         </p>
       )}
-      {model.config.interaction_mode === 'realtime_voice' && (
-        <p className="field-help">麦克风不可用时，可以改用打字。</p>
-      )}
+      <p className="field-help">准备时若无法使用设备，选择「改用文字」即可打字作答。</p>
     </SetupPanel>
   );
 }

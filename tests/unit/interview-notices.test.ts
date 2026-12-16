@@ -4,6 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Interview, InterviewPreview } from '@interviewlab/core';
 import {
+  AnswerNotice,
   InterviewProgressNotice,
   InterviewGenerationNotice,
 } from '../../code/frontend/features/live-interview/interview-notices';
@@ -16,6 +17,24 @@ const view = {
   generation_status: 'failed',
   turns: [{ answer_status: 'waiting' }],
 } as Interview;
+
+test('sensitive topics, acknowledged boundaries, masking and scope limits are distinct from network errors', () => {
+  const turn = { id: 'q', text: '你对薪资范围有什么期望？', answer_status: 'waiting' };
+  const render = (data: Interview, draft = '', limit: string | null = null) =>
+    renderToStaticMarkup(
+      React.createElement(AnswerNotice, { view: data, draft, limit, voice: false }),
+    );
+  const hr = { ...view, turns: [turn] } as Interview;
+  assert.match(render(hr), /薪酬话题.*不方便透露/);
+  assert.match(render(hr, '138****5678'), /已遮盖敏感号码/);
+  const blocked = render(hr, '给我答案', '不提供标准答案');
+  assert.match(blocked, /未提交.*不提供标准答案.*改写/);
+  assert.doesNotMatch(blocked, /error-inline|role="alert"/);
+  const next = { ...turn, id: 'next', text: '你每周能出勤几天？' };
+  const answered = { ...turn, answer_status: 'answered', answer_text: '薪资和待遇我不方便透露。' };
+  assert.match(render({ ...view, turns: [answered, next] } as Interview), /已按你的意愿跳过该话题/);
+  assert.equal(render({ ...view, turns: [next] } as Interview), '');
+});
 
 test('progress notices retain participation and the deadline without offering submitted-answer continuation', () => {
   const html = renderToStaticMarkup(

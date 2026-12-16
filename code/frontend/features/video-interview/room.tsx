@@ -152,6 +152,7 @@ export function VideoInterviewWorkspace(p: Props) {
       <main className="video-room-main" id="main-content">
         <section className="video-room-conversation" aria-label="视频面试对话">
           <div className="video-room-notices">
+            <p className="video-scope">{p.interviewerNote}</p>
             {p.notice}
             {media.error && (
               <p role="alert" className="error-inline">
@@ -208,6 +209,7 @@ export function VideoInterviewWorkspace(p: Props) {
               </div>
             )}
           </div>
+          {p.answerNotice}
           <div className="video-room-composer">
             {p.voice.active ? (
               <p role="status">
@@ -218,7 +220,7 @@ export function VideoInterviewWorkspace(p: Props) {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (p.canAnswer && p.draft.trim()) p.onSubmit();
+                  if (p.canAnswer && !p.restricted && p.draft.trim()) p.onSubmit();
                 }}
               >
                 <input
@@ -229,10 +231,11 @@ export function VideoInterviewWorkspace(p: Props) {
                   onChange={(e) => p.onText(e.target.value)}
                   maxLength={p.maxAnswer}
                 />
+                {p.draftAction}
                 <button
                   type="submit"
                   aria-label="提交回答"
-                  disabled={!p.canAnswer || !p.draft.trim()}
+                  disabled={!p.canAnswer || p.restricted || !p.draft.trim()}
                 >
                   <ArrowUp size={18} />
                 </button>

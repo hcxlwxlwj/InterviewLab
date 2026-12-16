@@ -15,6 +15,9 @@ export async function extractPdf(base64: string, options: PdfOptions = {}): Prom
   if (data.subarray(0, 5).toString() !== '%PDF-')
     throw new ServiceError('unsupported_input', 400, '请选择有效的 PDF 文件');
   await options.scan?.(data);
+  // Keep the native canvas library loaded for the process lifetime on Windows.
+  // Unloading it with a short-lived worker can crash Node. Only the worker parses the file.
+  if (process.platform === 'win32') await import('pdf-parse');
   const workerFile = import.meta.url.endsWith('.ts') ? './pdf-worker.ts' : './pdf-worker.js';
   const worker = new Worker(new URL(workerFile, import.meta.url), {
     workerData: { data },

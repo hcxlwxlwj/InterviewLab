@@ -20,7 +20,12 @@ export function AccountControls() {
     );
   return (
     <>
-      <Link href="/me" className="text-link">
+      <Link
+        href="/me"
+        className="text-link account-name"
+        title={state.session.user.name}
+        aria-label={`个人中心，${state.session.user.name}`}
+      >
         {state.session.user.name}
       </Link>
       <Button

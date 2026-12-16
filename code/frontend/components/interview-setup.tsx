@@ -12,6 +12,7 @@ export function InterviewSetupPage({ title, children }: { title: string; childre
         <div className="page-heading">
           <div>
             <h1>{title}</h1>
+            <p>AI 会根据你的回答追问并提供复盘建议，不提供标准答案，也不预测录用结果。</p>
           </div>
           <span className="badge badge-mint">
             <ShieldCheck size={13} />

@@ -1,8 +1,14 @@
 import { reviewAdvice } from './review-advice';
+import { reportGuidance } from './report-guidance';
 import {
   FEEDBACK_DIMENSIONS,
   reportFeedback,
   feedbackScore,
+  isQuestionScoringVersion,
+  maskSensitiveAnswer,
+  maskedEvidenceQuote,
+  type InterviewEvidence,
+  reportEvidenceCoverage,
   REPORT_INDICATORS,
   REPORT_RUBRIC,
   FRONTEND_RUBRIC_VERSION,
@@ -12,19 +18,11 @@ import {
 } from '@interviewlab/core';
 
 const escape = (value: unknown) =>
-  String(value ?? '').replace(
+  maskSensitiveAnswer(String(value ?? '')).replace(
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   );
 const list = (items: string[]) => `<ul>${items.map((s) => `<li>${escape(s)}</li>`).join('')}</ul>`;
-const findings = (items: InterviewFinding[]) =>
-  items
-    .map(
-      (f) =>
-        `<p>${escape(f.text)}</p>${f.evidence_refs.map((r) => `<blockquote>“${escape(r.quote)}”</blockquote>`).join('')}`,
-    )
-    .join('');
-
 function deliveryFeedbackHtml(report: InterviewReport): string {
   const recommendations =
     report.delivery_feedback?.recommendations.filter((r) => r.category === 'video') ?? [];
@@ -34,6 +32,15 @@ function deliveryFeedbackHtml(report: InterviewReport): string {
 
 /** A complete printable snapshot; all interview/model text is escaped, with no remote assets. */
 export function reportExportHtml(interview: Interview, report: InterviewReport): string {
+  const quote = (ref: InterviewEvidence) => escape(maskedEvidenceQuote(ref, interview.turns));
+  const findings = (items: InterviewFinding[]) =>
+    items
+      .map(
+        (f) =>
+          `<p>${escape(f.text)}</p>${f.evidence_refs.map((r) => `<blockquote>“${quote(r)}”</blockquote>`).join('')}`,
+      )
+      .join('');
+
   const progress = report.analysis_progress;
   const summary = report.summary;
   const feedback = reportFeedback(report);
@@ -43,20 +50,23 @@ export function reportExportHtml(interview: Interview, report: InterviewReport):
       (speech.observations
         .map(
           (item) =>
-            `<h3>${escape(item.label)} · ${item.count} 处，涉及 ${item.answer_count} 道回答</h3><blockquote>${escape(item.example.quote)}</blockquote>${item.suggestion ? `<p>${escape(item.suggestion)}</p>` : ''}`,
+            `<h3>${escape(item.label)} · ${item.count} 处，涉及 ${item.answer_count} 道回答</h3><blockquote>${quote(item.example)}</blockquote>${item.suggestion ? `<p>${escape(item.suggestion)}</p>` : ''}`,
         )
         .join('') || '<p>转写中未识别到本栏关注的表达。</p>')
     : '';
   const templateTotal = { ...feedbackScore(feedback), score: report.overall_score };
+  const weighting = reportEvidenceCoverage(report)
+    ? '按固定六维权重计分'
+    : `已评价权重 ${templateTotal.coverage}/100，按已评价维度加权`;
   const templateHtml = `<h2>五、评分汇总</h2><table><thead><tr><th>评价维度</th><th>权重</th><th>得分</th><th>具体行为依据</th></tr></thead><tbody>${FEEDBACK_DIMENSIONS.map(
     (d) => {
       const a = feedback?.assessments.find((a) => a.dimension === d.key);
       if (!a) return '';
-      return `<tr><td>${escape(d.label)}</td><td>${d.weight}</td><td>${Math.round(((a.score * d.weight) / 100) * 10) / 10} / ${d.weight}</td><td>${escape(a.text)}${a.evidence_refs.map((r) => `<blockquote>“${escape(r.quote)}”</blockquote>`).join('')}</td></tr>`;
+      return `<tr><td>${escape(d.label)}</td><td>${d.weight}</td><td>${Math.round(((a.score * d.weight) / 100) * 10) / 10} / ${d.weight}</td><td>${escape(a.text)}${a.evidence_refs.map((r) => `<blockquote>“${quote(r)}”</blockquote>`).join('')}</td></tr>`;
     },
   ).join(
     '',
-  )}</tbody></table><p>综合分：${templateTotal.score === null ? `暂不计算（已评价权重 ${templateTotal.coverage}/100）` : `${templateTotal.score}/100（已评价权重 ${templateTotal.coverage}/100，按六维权重加权）`}。</p>`;
+  )}</tbody></table><p>综合分：${templateTotal.score === null ? `暂不计算（已评价权重 ${templateTotal.coverage}/100）` : `${templateTotal.score}/100（${weighting}）`}。</p>`;
 
   const sources =
     report.analysis_metadata?.scoring_rubric_version === FRONTEND_RUBRIC_VERSION
@@ -71,6 +81,7 @@ export function reportExportHtml(interview: Interview, report: InterviewReport):
   table { border-collapse: collapse; width: 100%; } td,th { text-align: left; padding: 8px; border: 1px solid #dce1e6; } tr { break-inside: avoid; }
   .notice { background: #fff6d8; padding: 12px; border: 1px solid #eadcae; } .muted { color: #627084; } .answer { background: #f1f5f4; padding: 12px; } footer { border-top: 1px solid #ddd; margin-top: 25px; font-size: 9pt; }
   </style></head><body><header><p>InterviewLab · 面试练习室</p><h1>${escape(interview.job_title)}<br>面试复盘报告</h1><p>结束时间：${escape(interview.ended_at ? new Date(interview.ended_at).toLocaleString('zh-CN') : '未记录')}</p></header>
+  <p class="notice">${reportGuidance(interview, report).map(escape).join('<br>')}</p>
   ${report.is_partial ? '<p class="notice">部分复盘 · 仅包含已完成的分析。</p>' : ''}
   <p>${progress ? `已提交回答 ${progress.total} 题 · 已分析 ${progress.completed} 题 · 待处理 ${progress.pending} 题 · 失败 ${progress.failed} 题` : escape(report.coverage)}</p>
   <h2>一、总体印象</h2>${summary ? `${findings([summary.overview])}<h3>二、做得好的地方（具体行为）</h3>${summary.strengths.length ? findings(summary.strengths) : '<p>暂无足够依据归纳优势。</p>'}<h3>三、需要提升的地方（具体、可操作）</h3>${summary.improvements.map((f) => `${findings([f])}<p>练习目标：${escape(f.retry_goal)}</p>`).join('') || '<p>暂无已确认的优先改进项。</p>'}<h3>分析局限</h3>${list(summary.limitations)}` : `<p>${report.summary_status === 'failed' ? '总结生成失败，逐题结果仍保留。' : report.summary_status === 'not_applicable' ? '暂无足够证据生成总结。' : '总结尚未生成。'}</p>`}
@@ -85,12 +96,18 @@ export function reportExportHtml(interview: Interview, report: InterviewReport):
       const e = report.evaluations.find(
         (v) => v.turn_id === turn.id && v.revision === turn.revision,
       );
+      const unscored =
+        isQuestionScoringVersion(e?.question_scoring_version) &&
+        !e?.feedback_assessments?.length &&
+        !report.question_scores?.some((q) => q.turn_ids.includes(turn.id));
       return `<section><h3>${turn.main_question_index}${turn.follow_up_index ? `.${turn.follow_up_index}` : ''}. ${escape(turn.text)}</h3><div class="answer">${escape(turn.answer_status === 'answered' ? turn.answer_text : turn.answer_status === 'skipped' ? '已跳过，不进行评价。' : '未提交回答，不进行评价。')}</div>${
         e
-          ? `<h4>本题行为指标</h4>${(e.indicator_assessments ?? [])
+          ? `${unscored ? '<p>暂无能力评分。题目未涉及能力考察，或作答资料不足。</p>' : ''}<h4>本题行为指标</h4>${(
+              e.indicator_assessments ?? []
+            )
               .map((a) => {
                 const indicator = REPORT_INDICATORS.find((i) => i.id === a.indicator_id);
-                return `<h4>${escape(indicator?.title ?? a.indicator_id)} · ${a.level === null ? '未观察' : `${a.level} / 4 档`}</h4><p>${escape(a.text)}</p>${a.level === null ? '' : `<p>评分依据：${escape(indicator?.anchors[a.level])}</p>`}${a.evidence_refs.map((r) => `<blockquote>“${escape(r.quote)}”</blockquote>`).join('')}`;
+                return `<h4>${escape(indicator?.title ?? a.indicator_id)} · ${a.level === null ? '未观察' : `${a.level} / 4 档`}</h4><p>${escape(a.text)}</p>${a.level === null ? '' : `<p>评分依据：${escape(indicator?.anchors[a.level])}</p>`}${a.evidence_refs.map((r) => `<blockquote>“${quote(r)}”</blockquote>`).join('')}`;
               })
               .join(
                 '',

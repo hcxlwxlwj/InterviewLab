@@ -233,6 +233,29 @@ export function reportFeedback(report: InterviewReport) {
   };
 }
 
+/** Measure evidence before whole-interview zero filling, without changing the score denominator. */
+export function reportEvidenceCoverage(report: InterviewReport) {
+  if (
+    report.analysis_metadata?.scoring_rubric_version !== WHOLE_INTERVIEW_SCORING_VERSION ||
+    report.overall_score === null ||
+    !report.feedback_observations ||
+    !report.question_scores
+  )
+    return null;
+  const observed = new Set(
+    report.feedback_observations
+      .filter((o) => o.status === 'observed' && o.evidence_refs.length)
+      .map((o) => o.dimension),
+  );
+  return {
+    observedWeight: FEEDBACK_DIMENSIONS.reduce(
+      (sum, d) => sum + (observed.has(d.key) ? d.weight : 0),
+      0,
+    ),
+    scoredQuestions: report.question_scores.length,
+  };
+}
+
 export function aggregateFeedbackObservations(
   evaluations: InterviewEvaluation[],
   assessments: FeedbackAssessment[],

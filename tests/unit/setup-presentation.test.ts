@@ -7,6 +7,7 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import type { JobTemplate, PersonalMaterial } from '@interviewlab/core';
 import { getJob } from '../../code/backend/src/content/index';
 import { SessionProvider } from '../../code/frontend/components/session-provider';
+import Home from '../../code/frontend/app/page';
 import { InterviewSetupPage } from '../../code/frontend/components/interview-setup';
 import { InterviewFlowProvider } from '../../code/frontend/features/live-interview/flow-provider';
 import {
@@ -36,6 +37,7 @@ function model(patch: Partial<SetupConfiguration> = {}): SetupConfiguration {
     config: initialInterviewConfiguration(job, null),
     change: noop,
     selectJob: noop,
+    reset: noop,
     selectResume: noop,
     materials: [material],
     materialError: '',
@@ -131,6 +133,7 @@ test('all answer modes retain the matching privacy guidance and summary label', 
     assert.match(fields, new RegExp(guidance));
     assert.doesNotMatch(fields, /value="text_fallback"|>文字作答</);
     assert.match(fields, /不保存音视频/);
+    assert.match(fields, /「改用文字」/);
     assert.match(summary(configuration), new RegExp(label));
   }
 });
@@ -157,6 +160,11 @@ test('summary preserves ready and busy start states', () => {
   const busy = summary(model({ canStart: false, busy: true }));
   assert.match(busy, /正在准备…/);
   assert.match(busy, /<button[^>]*disabled=""/);
+});
+
+test('reset stays separate from starting an interview and follows the form lock', () => {
+  assert.match(summary(model()), /<button type="button"[^>]*>.*恢复默认<\/button>/);
+  assert.match(summary(model({ blocked: true })), /<button type="button"[^>]*disabled=""/);
 });
 
 function withProviders(child: React.ReactNode) {
@@ -186,6 +194,16 @@ function withProviders(child: React.ReactNode) {
     ),
   );
 }
+
+test('home explains the interview limits before starting, with privacy and fallback guidance', () => {
+  const html = renderToStaticMarkup(withProviders(React.createElement(Home)));
+  const intro = html.slice(0, html.indexOf('开始模拟面试'));
+  assert.match(intro, /对照原话/);
+  assert.match(intro, /不提供标准答案.*不预测录用结果/);
+  assert.match(html, /改用文字/);
+  assert.match(html, /手机号.*身份证号/);
+  assert.match(html, /原始语音和简历不在遮盖范围内/);
+});
 
 test('real setup hook initializes a supported job and waits for profiles before starting', () => {
   let current: SetupConfiguration | undefined;
@@ -227,5 +245,6 @@ test('real setup hook keeps its known job configuration while a catalog error bl
   assert.equal(current.blocked, true);
   assert.equal(current.canStart, false);
   assert.match(html, /配置模拟面试/);
+  assert.match(html, /不提供标准答案.*不预测录用结果/);
   assert.match(html, /设备默认关闭/);
 });

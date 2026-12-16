@@ -4,6 +4,7 @@ import {
   FEEDBACK_DIMENSIONS,
   EVIDENCE_SCORING_VERSION,
   questionScores,
+  reportEvidenceCoverage,
   type InterviewTurn,
   type InterviewSnapshot,
   type InterviewResponseAssessment,
@@ -184,6 +185,7 @@ test('a greeting creates an audited non-answer evaluation with no numeric score,
     ],
   );
   assert.equal(report.overall_score, 0);
+  assert.deepEqual(reportEvidenceCoverage(report), { observedWeight: 0, scoredQuestions: 0 });
   assert.equal(report.status, 'ready');
   assert.equal(report.feedback_assessments?.length, 6);
   assert.ok(report.feedback_assessments?.every((a) => a.score === 0 && !a.evidence_refs.length));
@@ -483,6 +485,55 @@ test('a later greeting cannot supply evidence but does not erase an earlier genu
   await assert.rejects(evaluate(last, wire([response(), greeting], 0, 90, 'g1-0'), [earlier]));
 });
 
+test('whole-interview coverage counts evidence, including observed zeros, independently of six-axis scoring', async () => {
+  const state = newInterviewState('synthetic', {
+    job: 'backend-general',
+    career_stage: 'internship',
+    interview_type: 'technical_qa',
+    duration_minutes: 10,
+    difficulty: '基础',
+    interviewer_style: '标准',
+    interaction_mode: 'text_fallback',
+  });
+  state.view.status = 'completed';
+  const first = { ...turn('我在学习后端开发。'), text: '请简述你的学习背景。' };
+  const follow = { ...turn('我做过课程作业。', 1, 1), text: '能否简要介绍一次课程实践？' };
+  const unrelated = turn('你好', 2);
+  state.view.turns = [
+    first,
+    follow,
+    unrelated,
+    { ...turn('', 3), answer_status: 'skipped', answer_text: null, revision: 0 },
+  ];
+  for (const score of [45, 0]) {
+    const values = [
+      await evaluate(first, wire([response()], 3, 50)),
+      await evaluate(follow, wire([response(), response()], 3, score, 'g1-0'), [first]),
+      await evaluate(unrelated, wire([greeting])),
+    ];
+    const report = aggregateReport(
+      state,
+      emptyReport(state, 'partial-evidence'),
+      values.map((result) => ({
+        turn_id: result.turn_id,
+        task_id: null,
+        result,
+        task_status: 'succeeded',
+        attempts: 1,
+        max_attempts: 1,
+        error_code: null,
+      })),
+    );
+    assert.equal(report.overall_score, score === 45 ? 7 : 0);
+    assert.deepEqual(reportEvidenceCoverage(report), { observedWeight: 15, scoredQuestions: 1 });
+    assert.match(
+      report.coverage,
+      /共 3 道主问题，其中 1 道有评分依据。已观察维度的权重合计 15\/100/,
+    );
+    assert.equal(reportEvidenceCoverage({ ...report, feedback_observations: undefined }), null);
+  }
+});
+
 test('six non-HR dimensions aggregate from distinct actual questions, with no dilution by unexamined dimensions', async () => {
   const state = newInterviewState('synthetic', {
     job: 'backend-general',
@@ -512,6 +563,7 @@ test('six non-HR dimensions aggregate from distinct actual questions, with no di
   const report = aggregateReport(state, emptyReport(state, 'report'), tasks);
   assert.equal(report.feedback_assessments?.length, 6);
   assert.equal(report.overall_score, 80);
+  assert.deepEqual(reportEvidenceCoverage(report), { observedWeight: 100, scoredQuestions: 6 });
   const partial = aggregateReport(
     { ...state, view: { ...state.view, turns: state.view.turns.slice(0, 1) } },
     emptyReport(state, 'partial'),
@@ -544,6 +596,7 @@ test('six non-HR dimensions aggregate from distinct actual questions, with no di
     tasks.map((task, i) => (i === 0 ? task : { ...task, result: null, task_status: 'running' })),
   );
   assert.equal(unfinished.overall_score, null);
+  assert.equal(reportEvidenceCoverage(unfinished), null);
   assert.equal(unfinished.feedback_assessments?.length, 1);
 });
 
@@ -690,6 +743,7 @@ test('a v3 single-question practice keeps its actual question score without requ
   ]);
   assert.equal(report.question_scores?.[0].score, 90);
   assert.equal(report.overall_score, 90);
+  assert.equal(reportEvidenceCoverage(report), null);
   assert.equal(report.feedback_assessments?.length, 1);
 });
 

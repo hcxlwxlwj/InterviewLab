@@ -20,6 +20,8 @@ export * from './question-scoring';
 export * from './performance-profile';
 export * from './interview-policy';
 export * from './interview-response';
+export * from './interview-conversation';
+export * from './answer-privacy';
 export * from './interview-lifecycle';
 
 export * from './video-analysis';

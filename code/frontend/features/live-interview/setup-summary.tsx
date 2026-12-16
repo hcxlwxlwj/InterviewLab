@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowRight, Mic } from 'lucide-react';
+import { ArrowRight, Mic, RotateCcw } from 'lucide-react';
 import { LIVE_TYPE_LABELS } from '@interviewlab/core';
 import { Button } from '../../components/ui/button';
 import type { SetupConfiguration } from './setup-controller';
@@ -45,11 +45,21 @@ function SetupSummaryRows({ model }: { model: SetupConfiguration }) {
 export function SetupSummary({ model }: { model: SetupConfiguration }) {
   return (
     <aside className="panel setup-summary">
-      <h2>这一次，练习什么</h2>
+      <div className="setup-summary-heading">
+        <h2>这一次，练习什么</h2>
+        <button
+          type="button"
+          className="text-link"
+          title="保留当前岗位，恢复本次面试的默认设置"
+          onClick={model.reset}
+          disabled={model.blocked}
+        >
+          <RotateCcw size={15} />
+          恢复默认
+        </button>
+      </div>
       <SetupSummaryRows model={model} />
-      <p className="notice">
-        回答会发送至 AI 模型。请勿填写联系方式等敏感信息。
-      </p>
+      <p className="notice">回答会发送至 AI 模型。请勿提供真实手机号、身份证号等敏感信息。</p>
       <p className="field-help">准备和设备检查期间不计时，就绪后自动进入面试。</p>
       <Button type="submit" disabled={!model.canStart}>
         {model.busy ? '正在准备…' : '开启模拟面试'}
