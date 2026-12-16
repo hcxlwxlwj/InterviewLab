@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { maskSensitiveAnswer } from '@interviewlab/core';
 import { Mic, MicOff, Keyboard, Hand, MessageSquare } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
 import type { useInterviewVoice } from './use-voice';
@@ -208,11 +209,11 @@ function VoiceTranscript({ voice }: { voice: VoiceState }) {
         {voice.turns.map((turn) => (
           <div key={turn.id}>
             <small>面试官</small>
-            <p>{turn.text}</p>
+            <p>{maskSensitiveAnswer(turn.text)}</p>
             {turn.answer_text && (
               <>
                 <small>我 · 已保存</small>
-                <p>{turn.answer_text}</p>
+                <p>{maskSensitiveAnswer(turn.answer_text)}</p>
               </>
             )}
           </div>

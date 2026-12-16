@@ -1,7 +1,8 @@
 'use client';
 
 import { ArrowUpRight, CheckCircle2, Sparkles, Target, Flag } from 'lucide-react';
-import { type InterviewReport } from '@interviewlab/core';
+import { maskSensitiveAnswer, type InterviewReport } from '@interviewlab/core';
+import { EvidenceLink } from './report-evidence';
 import { Generating } from './report-progress';
 
 export function ReportInsights({
@@ -36,7 +37,8 @@ export function ReportInsights({
             </div>
             <div className="report-takeaway-bottom">
               <div className="report-overall-evaluation">
-                <p className="report-takeaway-text">{summary.overview.text}</p>
+                <p className="report-takeaway-text">{maskSensitiveAnswer(summary.overview.text)}</p>
+                <EvidenceLink refs={summary.overview.evidence_refs} />
               </div>
               <dl className="report-mini-stats">
                 <div>
@@ -82,16 +84,8 @@ export function ReportInsights({
                         {String(i + 1).padStart(2, '0')}
                       </span>
                       <div>
-                        <p>{item.text}</p>
-                        {item.evidence_refs[0] && (
-                          <button
-                            className="report-insight-link"
-                            onClick={() => onSelect(item.evidence_refs[0].turn_id)}
-                          >
-                            看这道题
-                            <ArrowUpRight size={18} />
-                          </button>
-                        )}
+                        <p>{maskSensitiveAnswer(item.text)}</p>
+                        <EvidenceLink refs={item.evidence_refs} />
                       </div>
                     </article>
                   ))
@@ -117,14 +111,18 @@ export function ReportInsights({
                         {String(i + 1).padStart(2, '0')}
                       </span>
                       <div>
-                        <p>{item.text}</p>
-                        <button
-                          className="report-insight-link"
-                          onClick={() => onSelect(item.turn_id)}
-                        >
-                          看这道题
-                          <ArrowUpRight size={15} />
-                        </button>
+                        <p>{maskSensitiveAnswer(item.text)}</p>
+                        {item.evidence_refs.length ? (
+                          <EvidenceLink refs={item.evidence_refs} />
+                        ) : (
+                          <button
+                            className="report-insight-link"
+                            onClick={() => onSelect(item.turn_id)}
+                          >
+                            查看相关题目
+                            <ArrowUpRight size={15} />
+                          </button>
+                        )}
                       </div>
                     </article>
                   ))
@@ -164,12 +162,12 @@ export function ReportInsights({
               <li key={i}>
                 <span className="report-route-marker">{String(i + 1).padStart(2, '0')}</span>
                 <div className="report-route-content">
-                  <p>{step.action}</p>
+                  <p>{maskSensitiveAnswer(step.action)}</p>
                   {step.acceptance && (
                     <div className="report-acceptance">
                       <CheckCircle2 size={20} />
                       <p>
-                        <strong>验收</strong> · {step.acceptance}
+                        <strong>验收</strong> · {maskSensitiveAnswer(step.acceptance)}
                       </p>
                     </div>
                   )}

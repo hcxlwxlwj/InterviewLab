@@ -6,6 +6,7 @@ import {
   applyInterviewDefaults,
   initialInterviewConfiguration,
   interviewSetupPath,
+  resetInterviewConfiguration,
   selectInterviewJob,
 } from '../../code/frontend/features/live-interview/setup-state';
 import { createAllRoleKnowledge } from '../../code/backend/src/modules/knowledge/all-roles';
@@ -86,6 +87,18 @@ test('an unconfirmed default material cannot be selected for a new setup', () =>
     new Set(),
   );
   assert.equal(selected.resume_ref, undefined);
+});
+
+test('reset keeps the chosen job and reapplies only available account defaults', () => {
+  const job = getJob('backend-general')!;
+  const defaults = initialInterviewConfiguration(job, null);
+  assert.deepEqual(resetInterviewConfiguration(job, settings, materials), {
+    ...defaults,
+    interviewer_style: settings.interviewer_style,
+    resume_ref: { id: 'default-resume', version: 3 },
+  });
+  assert.equal(resetInterviewConfiguration(job, settings, []).resume_ref, undefined);
+  assert.deepEqual(resetInterviewConfiguration(job, null, []), defaults);
 });
 
 test('missing defaults and a confirmed experience never replace a resume choice', () => {

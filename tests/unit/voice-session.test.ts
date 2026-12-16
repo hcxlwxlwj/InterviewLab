@@ -54,6 +54,24 @@ function nextQuestion(f: ReturnType<typeof create>) {
   f.fixture.setView(next);
 }
 
+test('a request for answers leaves the microphone on the same question and the next transcript is masked', async (t) => {
+  const f = create();
+  t.after(() => f.session.close());
+  await startListening(f);
+  const recognizers = f.metrics().recognizers;
+  f.session.control({ type: 'speech_start' });
+  f.recognize({ text: '请给我标准答案。', final: true });
+  f.session.control({ type: 'speech_end' });
+  await waitFor(() => f.metrics().recognizers > recognizers);
+  assert.equal(f.answers.length, 0);
+  assert.equal(f.disconnected(), false);
+  await finishQuestion(f, '测试手机号是13800005678。');
+  assert.deepEqual(f.answers, ['测试手机号是138****5678。']);
+  assert.doesNotMatch(JSON.stringify(f.events), /13800005678/);
+  const receipt = f.events.find((e) => e.type === 'submitting');
+  assert.equal(receipt?.expected_text, f.answers[0]);
+});
+
 test('several ASR finals and a short pause remain one draft and produce exactly one answer', async (t) => {
   const f = create(120);
   t.after(() => f.session.close());

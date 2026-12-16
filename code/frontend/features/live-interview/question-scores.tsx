@@ -4,9 +4,11 @@ import Link from 'next/link';
 import {
   FEEDBACK_DIMENSIONS,
   isQuestionScoringVersion,
+  maskSensitiveAnswer,
   type FeedbackAssessment,
   type InterviewReport,
 } from '@interviewlab/core';
+import { EvidenceLink } from './report-evidence';
 
 export function QuestionScorecard({
   score,
@@ -39,7 +41,10 @@ export function QuestionScorecard({
                   <tr key={d.key}>
                     <th>{d.short}</th>
                     <td>{Math.round(a.score)}</td>
-                    <td>{a.text}</td>
+                    <td>
+                      <p>{maskSensitiveAnswer(a.text)}</p>
+                      <EvidenceLink refs={a.evidence_refs} />
+                    </td>
                   </tr>
                 );
               })}
@@ -165,7 +170,9 @@ export function PracticeHistory({
                 ? '历史评分标准，不参与对比'
                 : e.status === 'failed'
                   ? '评分失败'
-                  : '评分生成中'
+                  : e.status === 'ready'
+                    ? '暂无能力评分'
+                    : '评分生成中'
               : `${Math.round(e.value)}分`}
             {e.ended_at && <small> · {new Date(e.ended_at).toLocaleString('zh-CN')}</small>}
           </li>

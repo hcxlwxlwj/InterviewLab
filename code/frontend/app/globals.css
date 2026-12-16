@@ -150,6 +150,7 @@ img {
 }
 .main-nav {
   display: flex;
+  flex-shrink: 0;
   align-self: stretch;
   gap: 30px;
   align-items: center;
@@ -177,12 +178,33 @@ img {
 }
 .header-actions {
   margin-left: auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 22px;
 }
+.header-actions .account-name {
+  display: block;
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 960px) {
+  .header-actions .account-name ~ .user-link {
+    display: none;
+  }
+}
 @media (max-width: 480px) {
+  .header-actions .button-sm {
+    padding-inline: 2px;
+  }
   .header-actions .user-link {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .site-header .brand-mark {
     display: none;
   }
 }
@@ -883,6 +905,13 @@ input::placeholder {
 }
 .setup-summary h2 {
   font-size: 17px;
+}
+.setup-summary-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   padding-bottom: 18px;
   border-bottom: 1px solid var(--border);
 }

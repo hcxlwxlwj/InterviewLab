@@ -12,6 +12,7 @@ import { useInterviewFlow } from './flow-provider';
 import {
   applyInterviewDefaults,
   initialInterviewConfiguration,
+  resetInterviewConfiguration,
   selectInterviewJob,
 } from './setup-state';
 
@@ -52,6 +53,7 @@ function useResumeMaterials({
   change,
 }: ReturnType<typeof useConfigurationInputs>) {
   const [materials, setMaterials] = useState<PersonalMaterial[]>([]);
+  const [settings, setSettings] = useState<PersonalSettings | null>(null);
   const [materialError, setMaterialError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
@@ -61,6 +63,7 @@ function useResumeMaterials({
     ])
       .then(([items, preferences]) => {
         if (controller.signal.aborted) return;
+        setSettings(preferences);
         setMaterials(items.filter((item) => item.kind === 'resume' && item.confirmed));
         const edited = new Set(preserved.current);
         setConfig((config) => applyInterviewDefaults(config, preferences, items, edited));
@@ -75,7 +78,7 @@ function useResumeMaterials({
     const material = materials.find((item) => item.id === id);
     change('resume_ref', material ? { id: material.id, version: material.version } : undefined);
   };
-  return { materials, materialError, selectResume };
+  return { materials, materialError, selectResume, settings };
 }
 
 function useSetupFlow(initialJob: JobTemplate, fixedJob: boolean) {
@@ -97,7 +100,7 @@ function useSetupFlow(initialJob: JobTemplate, fixedJob: boolean) {
 export function useSetupConfiguration(options: SetupConfigurationOptions) {
   const { flow, waiting, preparing } = useSetupFlow(options.initialJob, options.fixedJob);
   const input = useConfigurationInputs(options.initialJob, flow.configuration, options.jobs);
-  const resume = useResumeMaterials(input);
+  const { settings, ...resume } = useResumeMaterials(input);
   const { config, change, selectJob } = input;
   const load = useCallback(
     (signal: AbortSignal) => interviewsApi.profiles(config.job, config.career_stage, signal),
@@ -106,6 +109,12 @@ export function useSetupConfiguration(options: SetupConfigurationOptions) {
   const profiles = useLiveResource(load, () => false);
   const blocked = flow.busy || Boolean(options.catalogError);
   const selected = options.jobs.find((job) => job.id === config.job);
+  const reset = () => {
+    input.preserved.current.clear();
+    input.setConfig(
+      resetInterviewConfiguration(selected ?? options.initialJob, settings, resume.materials),
+    );
+  };
   const canStart =
     !blocked &&
     Boolean(selected?.stages.includes(config.career_stage)) &&
@@ -121,6 +130,7 @@ export function useSetupConfiguration(options: SetupConfigurationOptions) {
     config,
     change,
     selectJob,
+    reset,
     ...resume,
     profiles,
     busy: flow.busy,

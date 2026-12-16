@@ -6,12 +6,17 @@ import {
   EVIDENCE_SCORING_VERSION,
   FEEDBACK_DIMENSIONS,
   FEEDBACK_TEMPLATE_VERSION,
+  WHOLE_INTERVIEW_SCORING_VERSION,
+  aggregateFeedbackObservations,
+  completeInterviewAssessments,
   type Interview,
   type InterviewEvaluation,
   type InterviewReport,
   type InterviewTurn,
 } from '@interviewlab/core';
 import { EmptyReport, MissingReport } from '../../code/frontend/features/live-interview/report';
+import { CitedAnswer } from '../../code/frontend/features/live-interview/report-evidence';
+import { reportExportHtml } from '../../code/frontend/features/live-interview/report-export';
 import {
   ReportOverview,
   ReportSummary,
@@ -271,7 +276,7 @@ test('complete report pages preserve real zero scores, insufficient evidence and
     assert.match(html, /href="\/me\/interviews"[^>]*>.*?返回面试记录/);
     assert.match(html, /aria-current="page" href="\/reports\/original"/);
     assert.match(html, /导出报告/);
-    assert.doesNotMatch(html, /未经人工校准/);
+    assert.match(html, /AI 参考分，未经专业校准/);
     assert.match(html, message);
     assert.equal(html.includes('能力雷达图'), scored);
     if (scored) {
@@ -284,6 +289,114 @@ test('complete report pages preserve real zero scores, insufficient evidence and
       assert.ok(!html.includes('aria-label="综合得分：0"'));
     }
   }
+});
+
+test('only verified quotes are highlighted and masking is applied before slicing the answer', () => {
+  const answer = turn({ answer_text: '验证了输入边界。电话 13812345678。' });
+  const ref = { turn_id: answer.id, revision: answer.revision, quote: '输入边界' };
+  const html = renderToStaticMarkup(
+    React.createElement(CitedAnswer, {
+      turn: answer,
+      refs: [
+        { ...ref, quote: '1234' },
+        ref,
+        { ...ref, quote: '边界。' },
+        { ...ref, quote: '验证', revision: 1 },
+        { ...ref, quote: '电话', turn_id: 'different' },
+        { ...ref, quote: '并不存在' },
+      ],
+    }),
+  );
+  assert.match(html, /<mark>输入边界<\/mark>/);
+  assert.match(html, /138<mark>\*{4}<\/mark>5678/);
+  assert.equal(html.replace(/<[^>]+>/g, ''), '验证了输入边界。电话 138****5678。');
+  assert.doesNotMatch(html, /<mark>验证|<mark>电话|1234/);
+});
+
+test('whole-session score and export disclose observed weight, incomplete answers and a next step', () => {
+  const answer = turn({ answer_text: '我验证了输入边界。电话 13812345678。' });
+  const source = interview({
+    parent_interview_id: null,
+    turns: [
+      answer,
+      turn({ id: 'followup', follow_up_index: 1 }),
+      turn({ id: 'second', main_question_index: 2 }),
+      turn({ id: 'third', main_question_index: 3, answer_status: 'skipped', answer_text: null }),
+    ],
+  });
+  const ref = { turn_id: answer.id, revision: answer.revision, quote: answer.answer_text! };
+  const observed = {
+    dimension: 'communication' as const,
+    score: 45,
+    text: '说明了验证方法，未提供验证结果。',
+    evidence_refs: [ref],
+  };
+  const assessments = completeInterviewAssessments([observed]);
+  const value = report({
+    overall_score: 7,
+    feedback_assessments: assessments,
+    feedback_observations: aggregateFeedbackObservations([], [observed]),
+    analysis_metadata: {
+      scoring_rubric_version: WHOLE_INTERVIEW_SCORING_VERSION,
+      input_mode: 'text_fallback',
+      model: 'test',
+      prompt_version: 'test',
+      rubric_version: 'test',
+      schema_version: 'test',
+    },
+    question_scores: [
+      {
+        turn_id: answer.id,
+        turn_ids: [answer.id, 'followup'],
+        main_question_index: 1,
+        score: observed.score,
+        assessments: [observed],
+      },
+    ],
+    evaluations: [
+      evaluation(),
+      evaluation({ turn_id: 'second', question_scoring_version: EVIDENCE_SCORING_VERSION }),
+    ],
+    summary_status: 'ready',
+    summary: {
+      overview: { text: observed.text, evidence_refs: [ref] },
+      strengths: [{ text: '旧的反馈', evidence_refs: [{ ...ref, revision: 1 }] }],
+      improvements: [],
+      limitations: [],
+      feedback_template: {
+        version: FEEDBACK_TEMPLATE_VERSION,
+        assessments,
+        action_plan: [],
+        next_expectation: '补充验证结果',
+      },
+    },
+  });
+  const html = renderToStaticMarkup(
+    React.createElement(ReportOverview, {
+      interview: source,
+      report: value,
+      busy: false,
+      onRetrySummary: noop,
+      onSelect: noop,
+      children: null,
+    }),
+  );
+  const printed = reportExportHtml(source, value);
+  for (const presentation of [html, printed]) {
+    assert.match(presentation, /AI 参考分，未经专业校准/);
+    assert.match(presentation, /3 道主问题中有 1 道可评分，已观察维度权重 15\/100/);
+    assert.match(presentation, /未展示的维度计 0 分/);
+    assert.match(presentation, /先从一道熟悉的题开始重练/);
+    assert.match(presentation, /资料不足/);
+    assert.doesNotMatch(presentation, /已评价权重 100\/100|13812345678/);
+  }
+  assert.match(printed, /138\*{4}5678/);
+  assert.match(html, /aria-label="综合得分：7"/);
+  assert.match(html, /专业基础未展示，计 0 分/);
+  assert.match(html, /表达沟通45 分/);
+  assert.match(html, /未作答/);
+  assert.equal((html.match(/查看原回答/g) ?? []).length, 2);
+  assert.match(html, /暂无可核对的原句/);
 });
 
 test('whole practice pages retain question navigation, current answer feedback and bounded retry actions', () => {

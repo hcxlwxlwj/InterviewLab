@@ -4,6 +4,7 @@ import {
   reportFeedback,
   feedbackScore,
   isQuestionScoringVersion,
+  maskSensitiveAnswer,
   type QuestionScore,
   FEEDBACK_DIMENSIONS,
   type InterviewReport,
@@ -34,8 +35,8 @@ export function TotalScore({ score, coverage = 100 }: { score: number | null; co
         <b>综合得分</b>
         {score === null ? (
           <small>本场回答不足以形成综合评分</small>
-        ) : coverage < 100 && (
-          <small>部分参考分 · 已评价权重 {coverage}/100</small>
+        ) : (
+          coverage < 100 && <small>部分参考分 · 已评价权重 {coverage}/100</small>
         )}
       </div>
     </div>
@@ -68,8 +69,10 @@ export function AbilityRadar({
   feedback,
   pending = false,
   assessments,
+  observations,
 }: {
   assessments?: import('@interviewlab/core').FeedbackAssessment[];
+  observations?: InterviewReport['feedback_observations'];
   feedback: InterviewReport['summary'];
   pending?: boolean;
 }) {
@@ -84,7 +87,9 @@ export function AbilityRadar({
       const a = (assessments ?? feedback?.feedback_template?.assessments)?.find(
         (a) => a.dimension === d.key,
       );
-      return [d.key, { score: a?.score ?? null }];
+      const observation = observations?.find((item) => item.dimension === d.key);
+      const missing = a?.score === 0 && observation && observation.status !== 'observed';
+      return [d.key, { score: a?.score ?? null, missing }];
     }),
   );
   const labels = Object.fromEntries(FEEDBACK_DIMENSIONS.map((d) => [d.key, d.short]));
@@ -115,7 +120,7 @@ export function AbilityRadar({
         className="ability-radar"
         viewBox="0 0 440 410"
         role="img"
-        aria-label={`能力雷达图：${entries.map(([key, d]) => `${labels[key]}${d.score === null ? '尚未生成' : `${formatAbilityScore(d.score)} 分`}`).join('，')}`}
+        aria-label={`能力雷达图：${entries.map(([key, d]) => `${labels[key]}${d.missing ? '未展示，计 0 分' : `${formatAbilityScore(d.score)} 分`}`).join('，')}`}
       >
         {[25, 50, 75, 100].map((level) => (
           <polygon
@@ -168,16 +173,20 @@ export function AbilityRadar({
               {labels[key]}
               <tspan x={x} dy="24" className="radar-label-score">
                 {formatAbilityScore(d.score)}
+                {d.missing ? '*' : ''}
               </tspan>
             </text>
           );
         })}
       </svg>
+      {entries.some(([, d]) => d.missing) && (
+        <p className="radar-caption">* 该维度缺少作答依据，按整场规则计 0 分。</p>
+      )}
       <div className="ability-chips">
         {entries.map(([key, d]) => (
           <div key={key}>
             <span>{labels[key]}</span>
-            <strong>{formatAbilityScore(d.score)}</strong>
+            <strong>{d.missing ? '0*' : formatAbilityScore(d.score)}</strong>
           </div>
         ))}
       </div>
@@ -208,39 +217,39 @@ export function QuestionCoverage({
   onSelect: (id: string) => void;
 }) {
   if (!turns.length) return null;
-  const groups = [
-    ...new Map(
-      turns.map((t) => [
-        t.main_question_index,
-        turns.find((v) => v.main_question_index === t.main_question_index)!,
-      ]),
-    ).values(),
-  ];
+  const groups = [...new Set(turns.map((turn) => turn.main_question_index))].map((index) => {
+    const group = turns.filter((turn) => turn.main_question_index === index);
+    const turn = group.find((item) => !item.follow_up_index) ?? group[0];
+    // The last answered follow-up determines whether the cumulative score is available.
+    const latest = group.filter((item) => item.answer_status === 'answered').at(-1);
+    const evaluation =
+      latest && evaluations.find((e) => e.turn_id === latest.id && e.revision === latest.revision);
+    const score = scores.find((s) => s.main_question_index === index)?.score;
+    const state =
+      score !== undefined
+        ? `${Math.round(score)} 分`
+        : !latest
+          ? '未作答'
+          : failedIds.includes(latest.id)
+            ? '分析失败'
+            : evaluation
+              ? isQuestionScoringVersion(evaluation.question_scoring_version)
+                ? '暂无能力评分'
+                : '历史报告无单题分'
+              : pending
+                ? '分析中'
+                : '尚未分析';
+    return { turn, score, state };
+  });
   return (
     <section className="panel question-coverage">
       <h2>逐题表现</h2>
+      {groups.some(({ state }) => state === '暂无能力评分') && (
+        <p>“暂无能力评分”表示这道题未涉及能力考察，或作答资料不足。</p>
+      )}
       <div className="question-score-list" role="group" aria-label="按题目查看分析详情">
-        {groups.map((turn) => {
-          const evaluation = evaluations.find(
-            (e) => e.turn_id === turn.id && e.revision === turn.revision,
-          );
-          const score = scores.find(
-            (s) => s.main_question_index === turn.main_question_index,
-          )?.score;
-          const state =
-            score !== undefined
-              ? `${Math.round(score)} 分`
-              : evaluation
-                ? isQuestionScoringVersion(evaluation.question_scoring_version)
-                  ? '暂无能力评分'
-                  : '历史报告无单题分'
-                : turn.answer_status === 'answered'
-                  ? failedIds.includes(turn.id)
-                    ? '分析失败'
-                    : pending
-                      ? '分析中'
-                      : '尚未分析'
-                  : '未作答';
+        {groups.map(({ turn, score, state }) => {
+          const question = maskSensitiveAnswer(turn.text ?? `第 ${turn.main_question_index} 题`);
           return (
             <button
               key={turn.id}
@@ -249,8 +258,8 @@ export function QuestionCoverage({
             >
               <span className="question-score-number">Q{turn.main_question_index}</span>
               <span className="question-score-main">
-                <span className="question-score-question" title={turn.text}>
-                  {turn.text ?? `第 ${turn.main_question_index} 题`}
+                <span className="question-score-question" title={question}>
+                  {question}
                 </span>
                 {score !== undefined ? (
                   <meter
@@ -299,14 +308,12 @@ export function FeedbackScoreTable({ report }: { report: InterviewReport }) {
                   <td>{d.weight}</td>
                   <td>{`${Math.round(((a.score * d.weight) / 100) * 10) / 10} / ${d.weight}`}</td>
                   <td>
-                    {a.text}
+                    {maskSensitiveAnswer(a.text)}
                     {!!a?.evidence_refs.length && (
                       <details className="report-evidence">
                         <summary>查看评分依据</summary>
                         {a.evidence_refs.map((r, i) => (
-                          <blockquote key={i}>
-                            “{r.quote}”
-                          </blockquote>
+                          <blockquote key={i}>“{maskSensitiveAnswer(r.quote)}”</blockquote>
                         ))}
                       </details>
                     )}

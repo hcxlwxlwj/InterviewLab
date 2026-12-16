@@ -1,6 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { INTERVIEW_MAX_ANSWER, interviewDurationMinutes, type Interview } from '@interviewlab/core';
+import {
+  INTERVIEW_MAX_ANSWER,
+  interviewDurationMinutes,
+  maskSensitiveAnswer,
+  interviewRequestLimit,
+  type Interview,
+} from '@interviewlab/core';
 import { useRouter } from 'next/navigation';
 import { interviewsApi } from '../../lib/api/interviews';
 import { useSession } from '../../components/session-provider';
@@ -24,7 +30,11 @@ import {
   clearSubmittedDraft,
   type AnswerReceipt,
 } from './interview-presentation';
-import { InterviewProgressNotice, InterviewGenerationNotice } from './interview-notices';
+import {
+  AnswerNotice,
+  InterviewProgressNotice,
+  InterviewGenerationNotice,
+} from './interview-notices';
 import { interviewActivityStage } from './interview-activity';
 import { useInterviewActivity } from './use-interview-activity';
 import { useClosingPresentation } from './use-closing-presentation';
@@ -49,7 +59,10 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
   );
   const stream = useInterviewStream(id, resource.value, resource.accept, resource.refresh);
   const command = useLiveCommand(() => void resource.refresh());
-  const [draft, setDraft] = useState({ key: '', text: '' });
+  const [draft, setDraft] = useState<{ key: string; text: string; cleared?: string }>({
+    key: '',
+    text: '',
+  });
   const [storageError, setStorageError] = useState('');
   const [finish, setFinish] = useState(false);
   const restoreVoice = useRef<(() => void) | null>(null);
@@ -62,23 +75,31 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
   const draftKey = userId && turn ? `interviewlab:live:${userId}:${id}:${turn.id}` : '';
   useEffect(() => {
     if (!draftKey) return;
+    let text = '';
     try {
-      setDraft({ key: draftKey, text: sessionStorage.getItem(draftKey) ?? '' });
+      const saved = sessionStorage.getItem(draftKey) ?? '';
+      text = maskSensitiveAnswer(saved);
+      if (saved !== text) sessionStorage.setItem(draftKey, text);
     } catch {
-      setDraft({ key: draftKey, text: '' });
       setStorageError('浏览器无法保存草稿，请保持页面打开。');
     }
+    setDraft({ key: draftKey, text });
   }, [draftKey]);
   useEffect(() => {
     if (!v?.started_at || terminal) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [v?.started_at, terminal]);
-  function setText(text: string, turnId = turn?.id) {
+  function setText(value: string, turnId = turn?.id, cleared?: string) {
+    const text = maskSensitiveAnswer(value);
     const key = userId && turnId ? `interviewlab:live:${userId}:${id}:${turnId}` : draftKey;
-    if (turnId === turn?.id) setDraft({ key, text });
+    if (turnId === turn?.id) {
+      setDraft({ key, text, cleared });
+      setStorageError('');
+    }
     try {
-      sessionStorage.setItem(key, text);
+      if (text) sessionStorage.setItem(key, text);
+      else sessionStorage.removeItem(key);
     } catch {
       setStorageError('草稿仅保留在当前页面，刷新可能丢失。');
     }
@@ -180,12 +201,14 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
       </TransitionScreen>
     );
   const waiting = turn?.answer_status === 'waiting';
+  const limit = interviewRequestLimit(text);
+  const undoClear = draft.key === draftKey && draft.cleared;
   const canAnswer =
     waiting && v.status === 'in_progress' && v.generation_status !== 'pending' && !command.blocked;
   const targetReached = v.target_at && now >= Date.parse(v.target_at);
   const workspace = interviewPresentation(v, now, stream.preview);
   const submit = () => {
-    if (!canAnswer) return;
+    if (!canAnswer || limit) return;
     if (voice.active) {
       voice.commit();
       return;
@@ -196,6 +219,10 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
       { ...answerReceipt(turn!, text, 'answer'), key: draftKey },
     );
   };
+  function togglePause() {
+    voice.stop();
+    act(v!.status === 'paused' ? 'resume' : 'pause', {});
+  }
 
   return (
     <>
@@ -217,6 +244,18 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
         draft={text}
         maxAnswer={INTERVIEW_MAX_ANSWER}
         canAnswer={Boolean(canAnswer)}
+        restricted={!!limit}
+        answerNotice={<AnswerNotice view={v} draft={text} limit={limit} voice={voice.active} />}
+        draftAction={
+          <button
+            className="draft-action"
+            type="button"
+            disabled={!canAnswer || (!text && !undoClear)}
+            onClick={() => (undoClear ? setText(undoClear) : setText('', turn?.id, text))}
+          >
+            {undoClear ? '撤销清空' : '清空草稿'}
+          </button>
+        }
         blocked={
           command.blocked ||
           voice.connecting ||
@@ -253,28 +292,31 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
         }
         conversationNotice={
           <InterviewGenerationNotice
+            key={v.generation_id}
             view={v}
             preview={stream.preview}
             blocked={command.blocked}
+            onPause={togglePause}
             onRetry={(fallback) => act('generation/retry', { fallback })}
           />
         }
-        interviewerNote={<>不熟悉的内容可以直接说明，也可以跳过本题。</>}
+        interviewerNote="模拟面试中不实时打分，不提供标准答案，也不预测录用结果。"
         recordsHref="/me/interviews"
         reportHref={`/reports/${id}`}
         onText={setText}
         onSubmit={submit}
         onSkip={() => {
+          if (text.trim()) {
+            if (voice.display) voice.switchToText();
+            setStorageError('请先提交或清空当前草稿，再跳过本题。');
+            return;
+          }
           voice.stop();
-          if (text.trim()) setStorageError('请先提交或清空当前草稿，再跳过本题。');
-          else act(`turns/${turn!.id}/actions`, { action: 'skip' });
+          act(`turns/${turn!.id}/actions`, { action: 'skip' });
         }}
         onRepeat={() => act(`turns/${turn!.id}/actions`, { action: 'repeat_question' })}
         onClarify={() => act(`turns/${turn!.id}/actions`, { action: 'clarify_question' })}
-        onPause={() => {
-          voice.stop();
-          act(v.status === 'paused' ? 'resume' : 'pause', {});
-        }}
+        onPause={togglePause}
         onFinish={() => changeFinish(true)}
       />
       {finish && (
@@ -285,9 +327,11 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
           }}
           title="确定提前结束面试？"
           description={
-            waiting && text.trim()
-              ? '当前回答会一并提交，随后为你呈现本场分析报告。'
-              : '结束后将为你呈现本场分析报告。'
+            waiting && limit
+              ? '当前内容超出模拟面试范围，不会作为回答提交。结束后可查看已保存的回答。'
+              : waiting && text.trim()
+                ? '当前回答会一并提交，随后为你呈现本场分析报告。'
+                : '结束后将为你呈现本场分析报告。'
           }
         >
           <div className="dialog-actions">
@@ -301,7 +345,7 @@ function InterviewBody({ id, videoRoom = false }: { id: string; videoRoom?: bool
             <Button
               disabled={command.blocked}
               onClick={() => {
-                const finalText = waiting ? text.trim() : '';
+                const finalText = waiting && !limit ? text.trim() : '';
                 act(
                   'finish',
                   {

@@ -102,6 +102,61 @@ async function analysisTaskCount(id: string) {
   ).rows[0].n;
 }
 
+test('blocked requests do not advance the turn and submitted answers are masked before storage', async () => {
+  const v = await started();
+  const turn = v.turns[0].id;
+  await assert.rejects(
+    rt.interviews.answer(
+      owner,
+      v.id,
+      turn,
+      { version: v.version, text: '预测我能不能被录用' },
+      randomUUID(),
+    ),
+    (e) => e instanceof ServiceError && e.statusCode === 400,
+  );
+  assert.equal((await rt.interviews.read(owner, v.id)).turns[0].answer_status, 'waiting');
+  assert.equal(await analysisTaskCount(v.id), 0);
+  const text = '我用虚构号码 13800005678 和 11010120000101123X 验证表单。';
+  const masked = '我用虚构号码 138****5678 和 110***********123X 验证表单。';
+  const key = randomUUID();
+  const body = { version: v.version, text };
+  const saved = await rt.interviews.answer(owner, v.id, turn, body, key);
+  assert.equal(saved.turns[0].answer_text, masked);
+  assert.deepEqual(await rt.interviews.answer(owner, v.id, turn, body, key), saved);
+  const stored = await database.pool.query('SELECT answer_text FROM interview_turns WHERE id=$1', [
+    turn,
+  ]);
+  assert.equal(stored.rows[0].answer_text, masked);
+  const finished = await rt.interviews.finish(
+    owner,
+    v.id,
+    {
+      version: saved.version,
+      reason: 'user_finished',
+      final_answer: { turn_id: turn, text },
+    },
+    randomUUID(),
+  );
+  assert.equal(finished.turns[0].answer_text, masked);
+  assert.equal(await analysisTaskCount(v.id), 1);
+});
+
+test('early finish masks a still-unsubmitted final answer', async () => {
+  const v = await started();
+  const finished = await rt.interviews.finish(
+    owner,
+    v.id,
+    {
+      version: v.version,
+      reason: 'user_finished',
+      final_answer: { turn_id: v.turns[0].id, text: '联系号码 13800005678' },
+    },
+    randomUUID(),
+  );
+  assert.equal(finished.turns[0].answer_text, '联系号码 138****5678');
+});
+
 test('concurrent submissions with different keys save exactly one answer and one analysis task', async () => {
   const v = await started(),
     turn = v.turns[0].id;

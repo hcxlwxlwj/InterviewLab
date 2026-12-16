@@ -1,5 +1,6 @@
 import {
   interviewDurationMinutes,
+  maskSensitiveAnswer,
   LIVE_TYPE_LABELS,
   type Interview,
   type InterviewPreview,
@@ -29,7 +30,7 @@ export function answerReceipt(
   draft: string,
   mode: 'answer' | 'finish',
 ): AnswerReceipt {
-  const text = mode === 'answer' ? draft : draft.trim();
+  const text = maskSensitiveAnswer(mode === 'answer' ? draft : draft.trim());
   return { turnId: turn.id, revision: 1, text, draft };
 }
 
@@ -55,13 +56,13 @@ export function clearSubmittedDraft(
 function workspaceTurns(view: Interview): WorkspaceTurn[] {
   return view.turns.map((turn) => ({
     id: turn.id,
-    text: turn.text,
+    text: maskSensitiveAnswer(turn.text),
     label: turn.stage
       ? STAGES[turn.stage]
       : `主问题 ${turn.main_question_index}${turn.follow_up_index ? ` · 追问 ${turn.follow_up_index}` : ''}`,
-    acknowledgement: turn.acknowledgement,
+    acknowledgement: turn.acknowledgement && maskSensitiveAnswer(turn.acknowledgement),
     status: turn.answer_status,
-    answer: turn.answer_text,
+    answer: turn.answer_text && maskSensitiveAnswer(turn.answer_text),
     inputMode: turn.input_mode,
   }));
 }

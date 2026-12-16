@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import {
   isQuestionScoringVersion,
+  maskSensitiveAnswer,
   type Interview,
   type InterviewEvaluation,
   type InterviewFinding,
@@ -19,6 +20,8 @@ import { SpeechExpression } from './speech-expression';
 import { reviewAdvice } from './review-advice';
 import { Generating, isReportPending } from './report-progress';
 import { ReportBackLink, ReportNavigation } from './report-navigation';
+import { EvidenceLink, ReportEvidence } from './report-evidence';
+import { ReportGuidance } from './report-guidance';
 
 export type StartReportPractice = (
   interviewId: string,
@@ -30,7 +33,8 @@ function Findings({ items }: { items: InterviewFinding[] }) {
     <>
       {items.map((finding, i) => (
         <div key={i}>
-          <p>{finding.text}</p>
+          <p>{maskSensitiveAnswer(finding.text)}</p>
+          <EvidenceLink refs={finding.evidence_refs} />
         </div>
       ))}
     </>
@@ -43,7 +47,14 @@ function EvaluationAdvice({ evaluation }: { evaluation: InterviewEvaluation }) {
     <section className="review-training-goal">
       <h3>改进建议</h3>
       {advice.map((text, index) => (
-        <p key={index}>{text}</p>
+        <div key={index}>
+          <p>{maskSensitiveAnswer(text)}</p>
+          <EvidenceLink
+            refs={evaluation.gaps.flatMap((gap) =>
+              gap.text.trim() === text ? gap.evidence_refs : [],
+            )}
+          />
+        </div>
       ))}
     </section>
   ) : null;
@@ -59,7 +70,7 @@ function PracticeResultScore({ report }: { report: InterviewReport }) {
         : report.status === 'failed'
           ? '本题评分失败，回答已保留。'
           : isQuestionScoringVersion(report.question_scoring_version)
-            ? '本次回答暂无能力评分。'
+            ? '本次回答暂无能力评分。题目未涉及能力考察，或作答资料不足。'
             : '历史练习没有本版评分。'}
     </p>
   );
@@ -83,10 +94,11 @@ export function PracticeResult({
   const evaluation = report.evaluations.at(-1);
   const parentId = interview.parent_interview_id!;
   return (
-    <>
+    <ReportEvidence turns={interview.turns}>
       <section className="panel">
         <h1>单题重练结果</h1>
-        <p>{interview.turns[0]?.text}</p>
+        <ReportGuidance interview={interview} report={report} />
+        <p>{maskSensitiveAnswer(interview.turns[0]?.text ?? '')}</p>
         <Link href={`/reports/${parentId}/practice`}>返回原面试逐题复盘</Link>
         <PracticeResultScore report={report} />
         {report.status === 'failed' || report.analysis_progress?.failed ? (
@@ -106,7 +118,7 @@ export function PracticeResult({
           <h3>本次回答</h3>
           {interview.turns.map((turn) => (
             <p id={`turn-${turn.id}`} key={turn.id}>
-              {turn.answer_text}
+              {maskSensitiveAnswer(turn.answer_text ?? '')}
             </p>
           ))}
         </section>
@@ -143,7 +155,7 @@ export function PracticeResult({
           originalId={parentId}
         />
       </section>
-    </>
+    </ReportEvidence>
   );
 }
 
@@ -156,6 +168,11 @@ function TurnEvaluation({
 }) {
   return (
     <>
+      {!hasQuestionScore &&
+        !evaluation.feedback_assessments?.length &&
+        isQuestionScoringVersion(evaluation.question_scoring_version) && (
+          <p>暂无能力评分。题目未涉及能力考察，或作答资料不足。</p>
+        )}
       {!hasQuestionScore && <IndicatorRatings evaluation={evaluation} />}
       {!!evaluation.strengths.length && (
         <section className="review-feedback-section">
@@ -259,55 +276,58 @@ export function PracticeReportPage({
   retryMissing?: () => void;
 }) {
   return (
-    <section className="report-practice-page">
-      <ReportBackLink />
-      <div className="report-dialog-heading">
-        <div>
-          <h1>逐题复盘与重练</h1>
-        </div>
-      </div>
-      <ReportNavigation id={id} current="practice" />
-      {notice}
-      {isReportPending(report) && (
-        <p className="notice" role="status">
-          逐题分析正在生成，已完成的评分和原回答可先查看。
-        </p>
-      )}
-      <section className="report-detail">
-        <div id="review-panel">
-          <div className="turn-reviews">
-            <nav className="review-question-index" aria-label="按主问题浏览">
-              {interview.turns
-                .filter((turn) => !turn.follow_up_index)
-                .map((turn) => (
-                  <a key={turn.id} href={`#turn-${turn.id}`} onClick={() => onSelect(turn.id)}>
-                    第 {turn.main_question_index} 题
-                  </a>
-                ))}
-            </nav>
-            {interview.turns.map((turn) => (
-              <PracticeReportTurn
-                key={turn.id}
-                retryMissing={retryMissing}
-                id={id}
-                turn={turn}
-                report={report}
-                busy={busy}
-                startPractice={startPractice}
-              />
-            ))}
+    <ReportEvidence turns={interview.turns}>
+      <section className="report-practice-page">
+        <ReportBackLink />
+        <div className="report-dialog-heading">
+          <div>
+            <h1>逐题复盘与重练</h1>
           </div>
         </div>
+        <ReportGuidance interview={interview} report={report} />
+        <ReportNavigation id={id} current="practice" />
+        {notice}
+        {isReportPending(report) && (
+          <p className="notice" role="status">
+            逐题分析正在生成，已完成的评分和原回答可先查看。
+          </p>
+        )}
+        <section className="report-detail">
+          <div id="review-panel">
+            <div className="turn-reviews">
+              <nav className="review-question-index" aria-label="按主问题浏览">
+                {interview.turns
+                  .filter((turn) => !turn.follow_up_index)
+                  .map((turn) => (
+                    <a key={turn.id} href={`#turn-${turn.id}`} onClick={() => onSelect(turn.id)}>
+                      第 {turn.main_question_index} 题
+                    </a>
+                  ))}
+              </nav>
+              {interview.turns.map((turn) => (
+                <PracticeReportTurn
+                  key={turn.id}
+                  retryMissing={retryMissing}
+                  id={id}
+                  turn={turn}
+                  report={report}
+                  busy={busy}
+                  startPractice={startPractice}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+        <div className="report-dialog-footer">
+          {' '}
+          <Button size="sm" asChild>
+            <Link href={`/interview/setup?job=${encodeURIComponent(interview.configuration.job)}`}>
+              <RotateCcw size={14} />
+              重新面试
+            </Link>
+          </Button>
+        </div>
       </section>
-      <div className="report-dialog-footer">
-        {' '}
-        <Button size="sm" asChild>
-          <Link href={`/interview/setup?job=${encodeURIComponent(interview.configuration.job)}`}>
-            <RotateCcw size={14} />
-            重新面试
-          </Link>
-        </Button>
-      </div>
-    </section>
+    </ReportEvidence>
   );
 }

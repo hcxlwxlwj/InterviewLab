@@ -1,5 +1,10 @@
 'use client';
-import { REPORT_INDICATORS, type InterviewEvaluation } from '@interviewlab/core';
+import {
+  maskSensitiveAnswer,
+  REPORT_INDICATORS,
+  type InterviewEvaluation,
+} from '@interviewlab/core';
+import { EvidenceLink } from './report-evidence';
 
 export function IndicatorRatings({ evaluation }: { evaluation: InterviewEvaluation }) {
   if (!evaluation.indicator_assessments) return null;
@@ -14,7 +19,8 @@ export function IndicatorRatings({ evaluation }: { evaluation: InterviewEvaluati
               {indicator?.title ?? rating.indicator_id} ·{' '}
               {rating.level === null ? '未观察' : `${rating.level} / 4 档`}
             </h4>
-            <p>{rating.text}</p>
+            <p>{maskSensitiveAnswer(rating.text)}</p>
+            <EvidenceLink refs={rating.evidence_refs} />
             {rating.level !== null && (
               <p className="report-anchor">评分依据：{indicator?.anchors[rating.level]}</p>
             )}
