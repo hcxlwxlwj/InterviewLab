@@ -113,8 +113,8 @@ test('report summary keeps terminal failures, explicit legacy generation and una
 test('single-question results retain pending, failed, current unscorable and historical score states', () => {
   const cases: [Partial<InterviewReport>, RegExp][] = [
     [{ status: 'generating' }, /本题评分生成中/],
-    [{ status: 'failed' }, /本题评分失败，回答已保留/],
-    [{ question_scoring_version: EVIDENCE_SCORING_VERSION }, /本次回答暂无能力评分/],
+    [{ status: 'failed' }, /原回答已保留/],
+    [{ question_scoring_version: EVIDENCE_SCORING_VERSION }, /本题未计分/],
     [{ question_scoring_version: undefined }, /历史练习没有本版评分/],
   ];
   for (const [state, message] of cases) {
@@ -163,7 +163,7 @@ test('question review keeps a genuine zero, binds feedback to its revision and a
     }),
   );
   assert.match(main, /本题得分 <strong>0 \/ 100/);
-  assert.match(main, /本题分析生成失败，原回答已保留/);
+  assert.match(main, /原回答已保留，本题未计分/);
   assert.ok(!main.includes('过期的评价'));
   assert.match(main, /disabled=""/);
   const followUp = renderToStaticMarkup(
@@ -387,7 +387,7 @@ test('whole-session score and export disclose observed weight, incomplete answer
     assert.match(presentation, /3 道主问题中有 1 道可评分，已观察维度权重 15\/100/);
     assert.match(presentation, /未展示的维度计 0 分/);
     assert.match(presentation, /先从一道熟悉的题开始重练/);
-    assert.match(presentation, /资料不足/);
+    assert.match(presentation, /未计分/);
     assert.doesNotMatch(presentation, /已评价权重 100\/100|13812345678/);
   }
   assert.match(printed, /138\*{4}5678/);
@@ -463,7 +463,7 @@ test('whole practice pages retain question navigation, current answer feedback a
     );
     assert.match(html, /已跳过这道题/);
     assert.match(html, /这道题未提交回答/);
-    assert.match(html, pending ? /本题分析正在生成/ : /本题分析生成失败，原回答已保留/);
+    assert.match(html, pending ? /本题分析正在生成/ : /原回答已保留，本题未计分/);
   }
 });
 
@@ -520,4 +520,125 @@ test('scored practice results keep genuine zero and saved answers when personali
   assert.match(html, /比上次 -40 分/);
   assert.match(html, /再次重练本题/);
   assert.ok(!html.includes('历史练习没有本版评分'));
+});
+
+test('terminal errors, non-answers and procedural questions get distinct feedback in review and print', () => {
+  const source = interview({ parent_interview_id: undefined });
+  const assessment = {
+    response_eligibility: 'non_answer',
+    act: 'off_topic',
+    relevance: 'nonresponsive',
+    sufficiency: 'not_applicable',
+    continuation: 'not_applicable',
+    explanation: '示例中无法确认本人职责',
+  } as const;
+  const example = evaluation({
+    question_scoring_version: EVIDENCE_SCORING_VERSION,
+    response_assessment: assessment,
+    response_assessments: [
+      {
+        ...assessment,
+        turn_id: 'main',
+        revision: 2,
+        question_scope: {
+          kind: 'experience_detail',
+          dimensions: ['project_reflection'],
+          expectation: '说明职责',
+        },
+      },
+    ],
+  });
+  const cases: [InterviewReport, RegExp, RegExp][] = [
+    [
+      report({
+        missing_turn_ids: ['main'],
+        analysis_failures: [{ turn_id: 'main', reason: 'timeout' }],
+      }),
+      /待重试/,
+      /分析超时/,
+    ],
+    [report({ evaluations: [example] }), /未计分/, /示例中无法确认本人职责/],
+    [
+      report({
+        evaluations: [
+          {
+            ...example,
+            response_assessments: [
+              {
+                ...example.response_assessments![0],
+                response_eligibility: 'answer',
+                act: 'answer',
+                relevance: 'responsive',
+                question_scope: { kind: 'administrative', dimensions: [], expectation: '到岗时间' },
+              },
+            ],
+          },
+        ],
+      }),
+      /信息确认/,
+      /不计入能力评分/,
+    ],
+  ];
+  for (const [value, label, reason] of cases) {
+    const summary = renderToStaticMarkup(
+      React.createElement(ReportOverview, {
+        interview: source,
+        report: value,
+        busy: false,
+        onRetrySummary: noop,
+        onSelect: noop,
+        children: null,
+      }),
+    );
+    assert.match(summary, label);
+    const detail = renderToStaticMarkup(
+      React.createElement(PracticeReportTurn, {
+        turn: turn(),
+        id: 'original',
+        report: value,
+        busy: false,
+        startPractice: noop,
+      }),
+    );
+    for (const page of [detail, reportExportHtml(source, value)]) {
+      assert.match(page, reason);
+      assert.doesNotMatch(page, /分析失败|分析生成失败|暂无能力评分/);
+    }
+  }
+});
+
+test('report and print expose frozen review points, never those from a different revision', () => {
+  const t = turn({ knowledge_question_id: 'q' });
+  const source = interview({ turns: [t] });
+  const value = report({
+    evaluations: [evaluation({ local_basis: 'RFC 9110 §4.2.2' })],
+    review_guides: [
+      {
+        turn_id: t.id,
+        revision: t.revision,
+        question_id: 'q',
+        version: 2,
+        points: ['接口复习要点', '<script>'],
+      },
+    ],
+  });
+  const pages = () => [
+    reportExportHtml(source, value),
+    renderToStaticMarkup(
+      React.createElement(PracticeReportTurn, {
+        id: 'original',
+        turn: t,
+        report: value,
+        busy: false,
+        startPractice: noop,
+      }),
+    ),
+  ];
+  for (const html of pages()) {
+    assert.match(html, /RFC 9110/);
+    assert.match(html, /接口复习要点/);
+    assert.doesNotMatch(html, /<script>/);
+  }
+  value.review_guides![0].revision++;
+  for (const html of pages()) assert.doesNotMatch(html, /接口复习要点/);
 });

@@ -1,4 +1,5 @@
 'use client';
+import { unscoredLabel } from './report-reasons';
 
 import {
   reportFeedback,
@@ -224,36 +225,34 @@ export function QuestionCoverage({
     const latest = group.filter((item) => item.answer_status === 'answered').at(-1);
     const evaluation =
       latest && evaluations.find((e) => e.turn_id === latest.id && e.revision === latest.revision);
-    const score = scores.find((s) => s.main_question_index === index)?.score;
+    const verified = scores.find((s) => s.main_question_index === index)?.score;
+    const score = verified;
     const state =
       score !== undefined
         ? `${Math.round(score)} 分`
         : !latest
           ? '未作答'
           : failedIds.includes(latest.id)
-            ? '分析失败'
+            ? '待重试'
             : evaluation
               ? isQuestionScoringVersion(evaluation.question_scoring_version)
-                ? '暂无能力评分'
+                ? unscoredLabel(evaluation)
                 : '历史报告无单题分'
               : pending
                 ? '分析中'
                 : '尚未分析';
-    return { turn, score, state };
+    return { turn, score, state, target: verified === undefined && latest ? latest.id : turn.id };
   });
   return (
     <section className="panel question-coverage">
       <h2>逐题表现</h2>
-      {groups.some(({ state }) => state === '暂无能力评分') && (
-        <p>“暂无能力评分”表示这道题未涉及能力考察，或作答资料不足。</p>
-      )}
       <div className="question-score-list" role="group" aria-label="按题目查看分析详情">
-        {groups.map(({ turn, score, state }) => {
+        {groups.map(({ turn, score, state, target }) => {
           const question = maskSensitiveAnswer(turn.text ?? `第 ${turn.main_question_index} 题`);
           return (
             <button
               key={turn.id}
-              onClick={() => onSelect(turn.id)}
+              onClick={() => onSelect(target)}
               aria-label={`第 ${turn.main_question_index} 题${turn.follow_up_index ? `追问 ${turn.follow_up_index}` : ''}，${state}`}
             >
               <span className="question-score-number">Q{turn.main_question_index}</span>

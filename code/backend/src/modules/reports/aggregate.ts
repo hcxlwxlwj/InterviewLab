@@ -22,6 +22,7 @@ import {
   weightedObservedScore,
   completeInterviewAssessments,
   WHOLE_INTERVIEW_SCORING_VERSION,
+  OBSERVED_INTERVIEW_VERSION,
 } from '@interviewlab/core';
 import { inputDigest } from '../../foundation/idempotency';
 import {
@@ -118,20 +119,72 @@ export function emptyReport(
 type ReportState = Parameters<typeof emptyReport>[0];
 type AnsweredTurn = Interview['turns'][number];
 
-function collectEvaluations(answered: AnsweredTurn[], tasks: EvaluationTask[]) {
-  let failed = 0;
+// Only expose stable public categories. Never forward provider errors or task details.
+function failureReason(
+  task?: EvaluationTask,
+): NonNullable<InterviewReport['analysis_failures']>[number]['reason'] {
+  if (!task || !task.task_status) return 'missing';
+  if (task.task_status === 'cancelled') return 'cancelled';
+  if (task.task_status === 'succeeded') return task.result ? 'revision' : 'missing';
+  switch (task.error_code) {
+    case 'provider_timeout':
+    case 'task_timeout':
+      return 'timeout';
+    case 'report_validation_failed':
+    case 'invalid_model_output':
+      return 'validation';
+    case 'provider_configuration':
+    case 'provider_authentication':
+    case 'unsupported_task_type':
+    case 'capability_unavailable':
+      return 'configuration';
+    case 'provider_failed':
+    case 'provider_error':
+      return 'service';
+    default:
+      return 'unknown';
+  }
+}
+
+function collectEvaluations(
+  answered: AnsweredTurn[],
+  tasks: EvaluationTask[],
+  snapshot: ReportState['snapshot'],
+) {
+  const guides: NonNullable<InterviewReport['review_guides']> = [];
+  const failures: NonNullable<InterviewReport['analysis_failures']> = [];
   let pending = 0;
   const values: InterviewEvaluation[] = [];
-  const missing: string[] = [];
+
   for (const turn of answered) {
+    // A topic match alone is not enough to associate a saved answer with a rubric.
+    const question =
+      turn.stage !== 'introduction' && !turn.follow_up_index && turn.knowledge_question_id
+        ? snapshot?.knowledge.questions.find((q) => q.id === turn.knowledge_question_id)
+        : undefined;
+    const points = [
+      ...new Set(
+        question?.observation_points.map((p) => p.trim()).filter((p) => p && p.length <= 120),
+      ),
+    ].slice(0, 4);
+    if (question && points.length)
+      guides.push({
+        turn_id: turn.id,
+        revision: turn.revision,
+        question_id: question.id,
+        version: question.version,
+        points,
+      });
     const task = tasks.find((item) => item.turn_id === turn.id);
     if (task?.result?.revision === turn.revision) values.push(task.result);
     else if (!task || taskSettled(task)) {
-      failed++;
-      missing.push(turn.id);
+      failures.push({
+        turn_id: turn.id,
+        reason: failureReason(task),
+      });
     } else pending++;
   }
-  return { values, missing, failed, pending };
+  return { values, guides, failures, failed: failures.length, pending };
 }
 
 function applyDimensionEvidence(report: InterviewReport, values: InterviewEvaluation[]) {
@@ -329,7 +382,13 @@ function applyQuestionScoring(
   const groupCount = new Set(progress.answered.map((turn) => turn.main_question_index)).size;
   const complete = completedQuestionGroups(progress.answered, scoringValues) === groupCount;
   const wholeSession = isWholeInterview({ scoped, hr, practice, complete }, progress);
-  const sessionAssessments = wholeSession ? completeInterviewAssessments(assessments) : assessments;
+  const normalized =
+    wholeSession &&
+    (report.analysis_metadata?.scoring_rubric_version === OBSERVED_INTERVIEW_VERSION ||
+      (report.analysis_metadata?.prompt_version === REPORT_PROMPT_VERSION &&
+        report.analysis_metadata.scoring_rubric_version !== WHOLE_INTERVIEW_SCORING_VERSION));
+  const sessionAssessments =
+    wholeSession && !normalized ? completeInterviewAssessments(assessments) : assessments;
   const display = sessionAssessments.map((a) => {
     if (!a.evidence_refs.length && a.score === 0) {
       const asked = scoringValues.some((e) =>
@@ -348,15 +407,22 @@ function applyQuestionScoring(
     return synthesis?.evidence_refs.length ? synthesis : a;
   });
   report.feedback_assessments = display;
-  report.overall_score = questionOverallScore(report, { wholeSession, complete, practice, hr });
+  const observedScore = weightedObservedScore(assessments);
+  report.overall_score = normalized
+    ? observedScore === null
+      ? null
+      : Math.round(observedScore)
+    : questionOverallScore(report, { wholeSession, complete, practice, hr });
   if (wholeSession && report.analysis_metadata) {
     report.analysis_metadata = {
       ...report.analysis_metadata,
-      scoring_rubric_version: WHOLE_INTERVIEW_SCORING_VERSION,
+      scoring_rubric_version: normalized
+        ? OBSERVED_INTERVIEW_VERSION
+        : WHOLE_INTERVIEW_SCORING_VERSION,
     };
     if (
       state.view.end_reason === 'question_budget_reached' &&
-      display.some((a) => !a.evidence_refs.length)
+      (display.length < 6 || display.some((a) => !a.evidence_refs.length))
     ) {
       report.is_partial = true;
       report.coverage += ' 本场题量已用完，部分维度缺少可评分的回答。';
@@ -366,7 +432,9 @@ function applyQuestionScoring(
       const questions = new Set(state.view.turns.map((turn) => turn.main_question_index)).size;
       report.coverage += ` 共 ${questions} 道主问题，其中 ${coverage.scoredQuestions} 道有评分依据。已观察维度的权重合计 ${coverage.observedWeight}/100。`;
     }
-    report.coverage += ' 整场按固定六维权重计分。未展示的维度按 0 分计入，不代表实际能力。';
+    report.coverage += normalized
+      ? ' 总分按有证据的维度加权，未展示维度不计分。'
+      : ' 整场按固定六维权重计分。未展示的维度按 0 分计入，不代表实际能力。';
   }
   report.scoring_status = sessionAssessments.length ? 'experimental' : 'uncalibrated';
   if (report.summary && sessionAssessments.length)
@@ -384,7 +452,11 @@ export function aggregateReport(
 ): InterviewReport {
   const report = emptyReport(state, base.id);
   const answered = state.view.turns.filter((turn) => turn.answer_status === 'answered');
-  const { values, missing, failed, pending } = collectEvaluations(answered, tasks);
+  const { values, guides, failures, failed, pending } = collectEvaluations(
+    answered,
+    tasks,
+    state.snapshot,
+  );
   report.version = base.version;
   report.status = base.status;
   if (base.analysis_metadata)
@@ -400,7 +472,9 @@ export function aggregateReport(
   report.evaluations = values;
   report.task_ids = tasks.flatMap((task) => (task.task_id ? [task.task_id] : []));
   report.analysis_progress = { total: answered.length, completed: values.length, failed, pending };
-  report.missing_turn_ids = missing;
+  report.missing_turn_ids = failures.map((f) => f.turn_id);
+  if (guides.length) report.review_guides = guides;
+  if (failed) report.analysis_failures = failures;
   report.is_partial ||= failed > 0 || report.summary_status === 'failed';
   report.coverage += ` 已分析 ${values.length} 题，待处理 ${pending} 题，失败 ${failed} 题。`;
   applyDimensionEvidence(report, values);

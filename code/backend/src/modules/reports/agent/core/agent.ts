@@ -128,7 +128,9 @@ export function createModelAnalysis(
   ): Promise<T> {
     if (!available) throw new ServiceError('capability_unavailable', 501, '模型尚未配置');
     const started = Date.now();
-    const timeout = AbortSignal.timeout(kind === 'summarize' ? config.REPORT_SUMMARY_TIMEOUT_MS : config.LLM_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(
+      kind === 'summarize' ? config.REPORT_SUMMARY_TIMEOUT_MS : config.LLM_TIMEOUT_MS,
+    );
     let code = 'ok';
     let usage: unknown;
     try {
@@ -209,7 +211,10 @@ export function createModelAnalysis(
       const choice = payload.choices?.[0];
       if (choice?.finish_reason !== 'stop' || typeof choice.message?.content !== 'string')
         throw new Error('incomplete');
-      return schema.parse(JSON.parse(choice.message.content));
+      // Accept a single complete fenced JSON document, never prose or partial JSON.
+      const content = choice.message.content.trim();
+      const fenced = content.match(/^```(?:json)?\s*\n([\s\S]+?)\n\s*```$/i);
+      return schema.parse(JSON.parse(fenced?.[1] ?? content));
     } catch (error) {
       if (error instanceof z.ZodError)
         log({

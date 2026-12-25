@@ -135,7 +135,10 @@ test('a final repair discards scores contradicted by the assessment without inve
       new AbortController().signal,
       true,
     );
-  await assert.rejects(evaluate(t, raw));
+  assert.deepEqual(
+    (await evaluate(t, raw)).feedback_assessments?.map((a) => a.dimension),
+    ['motivation'],
+  );
   const valid = await evaluateRepair();
   assert.deepEqual(
     valid.feedback_assessments?.map((a) => [a.dimension, a.score]),
@@ -150,7 +153,7 @@ test('a final repair discards scores contradicted by the assessment without inve
   await assert.rejects(evaluateRepair());
 });
 test('a greeting creates an audited non-answer evaluation with no numeric score, strengths or invented gaps', async () => {
-  const t = { ...turn('你好'), stage: 'introduction' as const, text: '请简要做个自我介绍。' };
+  const t = { ...turn('面试官您好'), stage: 'introduction' as const, text: '请简要做个自我介绍。' };
   const value = await evaluate(t, wire([greeting]));
   assert.equal(value.question_scoring_version, EVIDENCE_SCORING_VERSION);
   assert.equal(value.response_assessment?.act, 'greeting');
@@ -184,11 +187,11 @@ test('a greeting creates an audited non-answer evaluation with no numeric score,
       },
     ],
   );
-  assert.equal(report.overall_score, 0);
-  assert.deepEqual(reportEvidenceCoverage(report), { observedWeight: 0, scoredQuestions: 0 });
+  assert.equal(report.overall_score, null);
+  assert.equal(reportEvidenceCoverage(report), null);
   assert.equal(report.status, 'ready');
-  assert.equal(report.feedback_assessments?.length, 6);
-  assert.ok(report.feedback_assessments?.every((a) => a.score === 0 && !a.evidence_refs.length));
+  assert.deepEqual(report.feedback_assessments, []);
+
   await assert.rejects(evaluate(t, wire([greeting], 3, 78)));
   await assert.rejects(
     evaluate(t, { ...wire([greeting]), strengths: [['问候礼貌所以沟通优秀', 'g0-0']] }),
@@ -197,7 +200,11 @@ test('a greeting creates an audited non-answer evaluation with no numeric score,
 
 test('compact v3 evidence works through json_object and json_schema in one provider call', async () => {
   for (const mode of ['json_object', 'json_schema'] as const) {
-    const t = { ...turn('你好'), stage: 'introduction' as const, text: '请简要做个自我介绍。' };
+    const t = {
+      ...turn('面试官您好'),
+      stage: 'introduction' as const,
+      text: '请简要做个自我介绍。',
+    };
     const output = wire([greeting]);
     output.responses[0].question_scope = {
       kind: 'explanation',
@@ -441,9 +448,14 @@ test('each numeric score must stay inside the scope of the same response that su
     assert.match(payload.score_scope_rule, /每维分别需要实际依据/);
     return schema.parse(output);
   });
-  await assert.rejects(
-    analysis.evaluate(t, snapshot, new AbortController().signal, false),
-    /评分不得扩大到实际问句没有要求的维度/,
+  const partial = await analysis.evaluate(t, snapshot, new AbortController().signal, false);
+  assert.deepEqual(
+    partial.feedback_assessments?.map((a) => a.dimension),
+    ['professional_foundation'],
+  );
+  assert.equal(
+    partial.feedback_observations?.find((o) => o.dimension === 'communication')?.status,
+    'not_observed',
   );
   output.responses[0].question_scope.dimensions.push('project_reflection', 'communication');
   const valid = await analysis.evaluate(t, snapshot, new AbortController().signal, false);
@@ -524,7 +536,7 @@ test('whole-interview coverage counts evidence, including observed zeros, indepe
         error_code: null,
       })),
     );
-    assert.equal(report.overall_score, score === 45 ? 7 : 0);
+    assert.equal(report.overall_score, score);
     assert.deepEqual(reportEvidenceCoverage(report), { observedWeight: 15, scoredQuestions: 1 });
     assert.match(
       report.coverage,
@@ -570,9 +582,9 @@ test('six non-HR dimensions aggregate from distinct actual questions, with no di
     tasks.slice(0, 1),
   );
   assert.equal(partial.feedback_assessments?.[0].score, 80);
-  assert.equal(partial.overall_score, 20);
-  assert.equal(partial.feedback_assessments?.length, 6);
-  assert.equal(partial.feedback_assessments?.filter((a) => a.score === 0).length, 5);
+  assert.equal(partial.overall_score, 80);
+  assert.equal(partial.feedback_assessments?.length, 1);
+  assert.equal(partial.feedback_assessments?.filter((a) => a.score === 0).length, 0);
   for (const interview_type of ['technical_qa', 'business_scenario', 'mixed'] as const) {
     const typed = aggregateReport(
       {
@@ -586,9 +598,9 @@ test('six non-HR dimensions aggregate from distinct actual questions, with no di
       emptyReport(state, 'typed'),
       tasks.slice(0, 1),
     );
-    assert.equal(typed.feedback_assessments?.length, 6);
-    assert.equal(typed.overall_score, 20);
-    assert.equal(typed.analysis_metadata?.scoring_rubric_version, 'whole-interview-six-v1');
+    assert.equal(typed.feedback_assessments?.length, 1);
+    assert.equal(typed.overall_score, 80);
+    assert.equal(typed.analysis_metadata?.scoring_rubric_version, 'whole-interview-observed-v2');
   }
   const unfinished = aggregateReport(
     state,
@@ -785,7 +797,7 @@ test('one-topic summary copies checked cumulative results without inventing find
       error_code: null,
     })),
   );
-  assert.equal(report.summary?.feedback_template.assessments.length, 6);
+  assert.equal(report.summary?.feedback_template.assessments.length, 1);
   assert.equal(
     report.summary?.feedback_template.assessments.find(
       (a) => a.dimension === final.feedback_assessments![0].dimension,
@@ -848,4 +860,153 @@ test('single-topic reuse merges multiple gaps of one turn into one practice targ
   assert.match(summary.improvements[0].text, /应用场景/);
   assert.equal(summary.improvements[0].evidence_refs.length, 1);
   assert.doesNotThrow(() => assertSummary(summary, [value], { turns: [t], snapshot }));
+});
+
+test('standalone introduction greeting and punctuation bypass the provider but retain audit rows', async () => {
+  const analysis = createReportAnalysis(async () => {
+    throw Error('unexpected provider call');
+  });
+  for (const t of [{ ...turn('你好'), stage: 'introduction' as const }, turn('？！。')]) {
+    const result = await analysis.evaluate(t, snapshot, new AbortController().signal, false);
+    assert.equal(result.response_assessment?.response_eligibility, 'non_answer');
+    assert.equal(result.feedback_observations?.length, 6);
+    assert.deepEqual(result.feedback_assessments, []);
+  }
+  await assert.rejects(
+    analysis.evaluate(turn('O(1)'), snapshot, new AbortController().signal, false),
+    /unexpected provider call/,
+  );
+});
+
+test('local HTTP checks, summary and practice guidance require zero provider calls', async () => {
+  let calls = 0;
+  const agent = createReportAgent(async () => {
+    calls++;
+    throw Error('unexpected provider call');
+  });
+  const signal = new AbortController().signal;
+  const turns = [
+    { ...turn('443'), text: 'HTTPS 的默认端口是多少？' },
+    { ...turn('403', 2), text: 'HTTP Not Found 对应的状态码是多少？' },
+  ];
+  const results = await Promise.all(turns.map((t) => agent.evaluate(t, snapshot, signal, false)));
+  assert.deepEqual(
+    results.map((r) => r.feedback_assessments?.[0].score),
+    [100, 0],
+  );
+  assert.match(results[1].local_basis!, /15.5.5.*404/);
+  assert.equal(results[1].feedback_assessments?.[0].evidence_refs[0].quote, '403');
+  const summary = await agent.summarize(results, snapshot, signal, false, { turns });
+  assertSummary(summary, results, { turns, snapshot });
+  assert.match((await agent.suggest(results, snapshot, signal, false)).next_steps[0], /404/);
+  assert.equal(calls, 0);
+  for (const t of [
+    { ...turns[0], answer_text: '443 或 80' },
+    { ...turns[0], text: 'HTTPS 默认端口是多少？为什么？' },
+    { ...turns[0], input_mode: 'voice' as const },
+    { ...turns[0], follow_up_index: 1 },
+  ]) {
+    await assert.rejects(agent.evaluate(t, snapshot, signal, false), /unexpected provider call/);
+  }
+  assert.equal(calls, 4);
+});
+
+test('only a standalone admission on a frozen exact technical question is locally scored', async () => {
+  const agent = createReportAnalysis(async () => {
+    throw Error('requires semantics');
+  });
+  const t = { ...turn('我不知道。'), knowledge_question_id: 'q' };
+  const frozen = {
+    ...snapshot,
+    knowledge: {
+      ...snapshot.knowledge,
+      questions: [
+        {
+          id: 'q',
+          text: t.text,
+          topic: t.topic,
+          intent: '复杂度',
+          observation_points: ['平均查找复杂度'],
+          source_refs: [],
+          version: 1,
+          follow_ups: [],
+          stages: [],
+          difficulty: '基础' as const,
+        },
+      ],
+    },
+  };
+  const signal = new AbortController().signal;
+  const value = await agent.evaluate(t, frozen, signal, false);
+  assert.equal(value.feedback_assessments?.[0].score, 0);
+  assert.equal(value.response_assessment?.act, 'dont_know');
+  for (const changed of [
+    { ...t, answer_text: '我不知道最坏情况，但平均是常数时间' },
+    { ...t, text: '另一个问题' },
+  ])
+    await assert.rejects(agent.evaluate(changed, frozen, signal, false), /requires semantics/);
+});
+
+test('invalid optional citation is removed without discarding an independent valid score', async () => {
+  const result = await evaluate(turn('O(1)'), {
+    ...wire([response()], 0, 90),
+    gaps: [['无效结论', 'g7-0']],
+    retry_goal: '无效结论',
+  });
+  assert.deepEqual(result.gaps, []);
+  assert.equal(result.feedback_assessments?.[0].score, 90);
+  assert.doesNotMatch(result.retry_goal, /无效结论/);
+});
+
+test('a supported but incomplete role description earns formal credit and zero-filled legacy reports stay comparable', async () => {
+  const t = {
+    ...turn('我负责模型训练，调过学习率。'),
+    stage: 'experience' as const,
+    input_mode: 'voice' as const,
+    text: '具体负责哪一部分？',
+  };
+  const raw = wire([response({ sufficiency: 'needs_detail' })], 1);
+  raw.scores.fill(null);
+  raw.responses[0].knowledge_evidence = 'claim_only';
+  raw.responses[0].question_scope.dimensions.push('communication');
+  const value = await evaluate(t, { ...raw, strengths: [['说明了具体分工', 'g0-0']] });
+  assert.equal(value.feedback_assessments?.length, 1);
+  assert.equal(value.feedback_assessments?.[0].dimension, 'project_reflection');
+  assert.equal(value.feedback_assessments?.[0].score, 45);
+  assert.equal(value.feedback_assessments?.[0].evidence_refs[0].quote, t.answer_text);
+  assert.equal(questionScores([t], [value])[0].score, 45);
+  const state = newInterviewState('test', {
+    job: 'backend-general',
+    career_stage: 'internship',
+    interview_type: 'technical_qa',
+    duration_minutes: 10,
+    difficulty: '基础',
+    interviewer_style: '标准',
+    interaction_mode: 'text_fallback',
+  });
+  state.view.turns = [t];
+  const base = emptyReport(state, 'test');
+  const tasks = [
+    {
+      turn_id: t.id,
+      task_id: null,
+      result: value,
+      task_status: 'succeeded',
+      attempts: 1,
+      max_attempts: 1,
+      error_code: null,
+    },
+  ];
+  assert.equal(aggregateReport(state, base, tasks).overall_score, 45);
+  base.analysis_metadata!.prompt_version = 'text-review-v16';
+  assert.equal(aggregateReport(state, base, tasks).overall_score, 11);
+});
+test('only clearly off-topic typed responses with a single assessed dimension get a rule zero', async () => {
+  const t = turn('今天是星期三。');
+  const output = wire([{ ...greeting, act: 'off_topic' }], 0);
+  output.scores.fill(null);
+  const e = await evaluate(t, output);
+  assert.equal(questionScores([t], [e])[0]?.score, 0);
+  const voice = await evaluate({ ...t, input_mode: 'voice' }, output);
+  assert.deepEqual(voice.feedback_assessments, []);
 });

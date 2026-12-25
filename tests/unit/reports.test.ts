@@ -291,7 +291,7 @@ test('summary uses the shared model adapter with checked evaluations and records
   assert.equal(
     (logs.find((e) => 'invocation_id' in e) as unknown as { prompt_version: string })
       .prompt_version,
-    'text-review-v16',
+    'text-review-v17',
   );
 });
 
@@ -497,10 +497,15 @@ test('PDF print snapshot includes partial state, scores, full answers and safely
   state.view.turns[0].answer_text = '<img src=x onerror=alert(2)> & 回答';
   report.speech_expression = {
     voice_answers: 1,
-    observations: [{
-      kind: 'filler', label: '呃／额', count: 1, answer_count: 1,
-      example: { turn_id: state.view.turns[0].id, revision: 1, quote: '呃，<b>这是原话</b>' },
-    }],
+    observations: [
+      {
+        kind: 'filler',
+        label: '呃／额',
+        count: 1,
+        answer_count: 1,
+        example: { turn_id: state.view.turns[0].id, revision: 1, quote: '呃，<b>这是原话</b>' },
+      },
+    ],
   };
   report.is_partial = true;
   const html = reportExportHtml(state.view, report);
@@ -632,7 +637,7 @@ test('template model scores resolve checked quote IDs and preserve actionable ac
   const html = reportExportHtml(state.view, report);
   assert.ok(html.includes('17.5 / 25'));
   assert.ok(html.includes('验收方式'));
-  assert.ok(html.includes('六、下一步期待'));
+  assert.ok(html.includes('<h2>下一步期待</h2>') && html.includes('评分明细'));
 });
 
 test('one original answer supports multiple feedback dimensions even outside old tags and extracted findings', async () => {
@@ -849,4 +854,90 @@ test('summary schema stays compact as evidence grows and rejects wrong source ki
     await analysis.summarize(evaluations, snapshot, new AbortController().signal, false);
   }
   assert.ok(sizes[1] - sizes[0] < 1000);
+});
+
+test('only terminal tasks expose safe reasons and recovered tasks clear them', () => {
+  const { state, task, turn } = fixture();
+  const base = emptyReport(state, randomUUID());
+  for (const [error_code, reason] of [
+    ['provider_timeout', 'timeout'],
+    ['invalid_model_output', 'validation'],
+    ['provider_authentication', 'configuration'],
+    ['unexpected-private-detail', 'unknown'],
+  ]) {
+    const failed = { ...task, task_status: 'failed', result: null, error_code };
+    assert.equal(aggregateReport(state, base, [failed]).analysis_failures, undefined);
+    const output = reportSchema.parse(aggregateReport(state, base, [{ ...failed, attempts: 2 }]));
+    assert.deepEqual(output.analysis_failures, [{ turn_id: turn.id, reason }]);
+    assert.equal(JSON.stringify(output).includes(error_code), false);
+    assert.equal(
+      aggregateReport(state, output as typeof base, [task]).analysis_failures,
+      undefined,
+    );
+  }
+});
+
+test('unavailable evaluation uses only linked frozen question points without creating scores', () => {
+  const { state, turn } = fixture();
+  turn.knowledge_question_id = 'focus';
+  state.snapshot = {
+    ...snapshot,
+    knowledge: {
+      ...snapshot.knowledge,
+      questions: ['other', 'focus'].map((id) => ({
+        id,
+        topic: turn.topic,
+        text: turn.text,
+        intent: '考察个人贡献',
+        observation_points: [id, id],
+        follow_ups: [],
+        stages: [],
+        difficulty: '基础' as const,
+        source_refs: [],
+        version: 1,
+      })),
+    },
+  };
+  const value = aggregateReport(state, emptyReport(state, randomUUID()), []);
+  assert.deepEqual(reportSchema.parse(value).review_guides?.[0].points, ['focus']);
+  assert.equal(value.overall_score, null);
+  turn.knowledge_question_id = null;
+  assert.equal(aggregateReport(state, value, []).review_guides?.[0].points, undefined);
+});
+
+test('knowledge practice uses current scored gaps and skips superseded main answers', async () => {
+  const { guideAdvice } = await import(
+    '../../code/backend/src/modules/reports/agent/knowledge/references'
+  );
+  const { state, turn, evaluation } = fixture();
+  turn.knowledge_question_id = 'q';
+  const report = emptyReport(state, randomUUID());
+  report.evaluations = [
+    {
+      ...evaluation,
+      feedback_assessments: [
+        {
+          dimension: 'project_reflection',
+          score: 50,
+          text: '本人职责',
+          evidence_refs: evaluation.gaps[0].evidence_refs,
+        },
+      ],
+    },
+  ];
+  report.review_guides = [
+    {
+      turn_id: turn.id,
+      revision: turn.revision,
+      question_id: 'q',
+      version: 1,
+      points: ['接口验证方式'],
+    },
+  ];
+  assert.match(guideAdvice(report, [turn])!.next_steps[0], /重练第 1 题.*接口验证方式/);
+  assert.equal(
+    guideAdvice(report, [turn, { ...turn, id: 'other', follow_up_index: 1 }]),
+    undefined,
+  );
+  assert.equal(guideAdvice(report, [{ ...turn, revision: turn.revision + 1 }]), undefined);
 });

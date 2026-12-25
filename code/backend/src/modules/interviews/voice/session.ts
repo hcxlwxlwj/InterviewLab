@@ -396,7 +396,15 @@ export class InterviewVoiceSession {
       /(?:然后|因为|所以|但是|比如|首先|其次|以及|还有|我想|让我想想)[，,。.!！?？\s]*$/.test(
         this.text,
       );
-    const delay = unfinished ? Math.max(this.silenceMs, 4500) : this.silenceMs;
+    // A short false start before an introduction often becomes final before the speaker resumes.
+    const shortIntro =
+      this.view.turns.at(-1)?.stage === 'introduction' &&
+      this.text.replace(/[\s\p{P}]/gu, '').length < 15;
+    const delay = shortIntro
+      ? Math.max(this.silenceMs, 6000)
+      : unfinished
+        ? Math.max(this.silenceMs, 4500)
+        : this.silenceMs;
     const remaining = Math.max(10, delay - (Date.now() - Math.max(this.stoppedAt, this.changedAt)));
     this.timer = setTimeout(
       () =>

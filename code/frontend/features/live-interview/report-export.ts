@@ -1,7 +1,10 @@
+import { reportPrintStyle } from './report-print-style';
+import { failureMessage, unscoredMessage, reviewGuide } from './report-reasons';
 import { reviewAdvice } from './review-advice';
 import { reportGuidance } from './report-guidance';
 import {
   FEEDBACK_DIMENSIONS,
+  OBSERVED_INTERVIEW_VERSION,
   reportFeedback,
   feedbackScore,
   isQuestionScoringVersion,
@@ -37,7 +40,7 @@ export function reportExportHtml(interview: Interview, report: InterviewReport):
     items
       .map(
         (f) =>
-          `<p>${escape(f.text)}</p>${f.evidence_refs.map((r) => `<blockquote>“${quote(r)}”</blockquote>`).join('')}`,
+          `<article><p>${escape(f.text)}</p>${f.evidence_refs.map((r) => `<blockquote>“${quote(r)}”</blockquote>`).join('')}</article>`,
       )
       .join('');
 
@@ -55,54 +58,91 @@ export function reportExportHtml(interview: Interview, report: InterviewReport):
         .join('') || '<p>转写中未识别到本栏关注的表达。</p>')
     : '';
   const templateTotal = { ...feedbackScore(feedback), score: report.overall_score };
-  const weighting = reportEvidenceCoverage(report)
-    ? '按固定六维权重计分'
-    : `已评价权重 ${templateTotal.coverage}/100，按已评价维度加权`;
-  const templateHtml = `<h2>五、评分汇总</h2><table><thead><tr><th>评价维度</th><th>权重</th><th>得分</th><th>具体行为依据</th></tr></thead><tbody>${FEEDBACK_DIMENSIONS.map(
-    (d) => {
-      const a = feedback?.assessments.find((a) => a.dimension === d.key);
-      if (!a) return '';
-      return `<tr><td>${escape(d.label)}</td><td>${d.weight}</td><td>${Math.round(((a.score * d.weight) / 100) * 10) / 10} / ${d.weight}</td><td>${escape(a.text)}${a.evidence_refs.map((r) => `<blockquote>“${quote(r)}”</blockquote>`).join('')}</td></tr>`;
-    },
-  ).join(
-    '',
-  )}</tbody></table><p>综合分：${templateTotal.score === null ? `暂不计算（已评价权重 ${templateTotal.coverage}/100）` : `${templateTotal.score}/100（${weighting}）`}。</p>`;
-
+  const normalized =
+    report.analysis_metadata?.scoring_rubric_version === OBSERVED_INTERVIEW_VERSION;
+  const weighting =
+    !normalized && reportEvidenceCoverage(report)
+      ? '按固定六维权重计分'
+      : `已评价权重 ${templateTotal.coverage}/100，按已评价维度加权`;
+  const coverage = reportEvidenceCoverage(report);
+  const questionCount = new Set(interview.turns.map((t) => t.main_question_index)).size;
+  const rows = FEEDBACK_DIMENSIONS.flatMap((d) => {
+    const a = feedback?.assessments.find((item) => item.dimension === d.key);
+    if (!a) return [];
+    const missing = coverage && !a.evidence_refs.length && a.score === 0;
+    const score = Number(a.score.toFixed(2));
+    const points = Number(((a.score * d.weight) / 100).toFixed(3));
+    return [
+      `<tr><td>${escape(d.short)}</td><td>${d.weight}%</td><td>${missing ? '未展示' : score}</td><td><svg class="bar" viewBox="0 0 100 5"><rect width="100" height="5" rx="2" fill="#e1e8ef"/><rect width="${score}" height="5" rx="2" fill="#22857f"/></svg></td><td>${points} / ${d.weight}</td></tr>`,
+    ];
+  });
+  const calculation =
+    coverage && feedback
+      ? feedback.assessments.reduce(
+          (sum, a) =>
+            sum + a.score * (FEEDBACK_DIMENSIONS.find((d) => d.key === a.dimension)?.weight ?? 0),
+          0,
+        ) / (normalized ? coverage.observedWeight : 100)
+      : null;
+  const scores = rows.length
+    ? `<h2>评分明细</h2><table class="summary"><thead><tr><th>能力维度</th><th>权重</th><th colspan="2">维度分（百分制）</th><th>加权分 / 满分</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+    <p class="muted">综合分：${templateTotal.score === null ? '暂不计算' : templateTotal.score + '/100'} · ${weighting}${calculation === null ? '' : '，加权合计 ' + Number(calculation.toFixed(3)) + ' 分'}，最终结果四舍五入。</p>`
+    : '';
+  const templateHtml = feedback?.assessments.length
+    ? `<h2 class="${coverage && summary?.strengths.length ? 'chapter' : ''}">维度评语与回答依据</h2>${FEEDBACK_DIMENSIONS.map(
+        (d) => {
+          const a = feedback.assessments.find((item) => item.dimension === d.key);
+          return a
+            ? `<article><h4>${escape(d.label)}</h4><p>${escape(a.text)}</p>${a.evidence_refs.map((r) => `<blockquote>“${quote(r)}”</blockquote>`).join('')}</article>`
+            : '';
+        },
+      ).join('')}`
+    : '';
   const sources =
     report.analysis_metadata?.scoring_rubric_version === FRONTEND_RUBRIC_VERSION
       ? '<h2>评分方法来源</h2>' + list(REPORT_RUBRIC.methods.map((m) => m.name + ' · ' + m.url))
       : '';
-
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escape(interview.job_title)} · 面试复盘报告</title><style>
-  @page { size: A4; margin: 18mm; }
-  * { box-sizing: border-box; } body { color: #202b46; font: 11pt/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; margin: 0; }
-  h1 { font-size: 24pt; } h2 { font-size: 16pt; border-bottom: 1px solid #ccd5dd; padding-bottom: 6px; margin-top: 25px; } h3 { font-size: 12pt; } h1,h2,h3,h4 { break-after: avoid; }
-  p,li,blockquote { overflow-wrap: anywhere; white-space: pre-wrap; } blockquote { border-left: 3px solid #89b4b6; padding-left: 12px; color: #526275; margin: 8px 0; font-size: 9pt; }
-  table { border-collapse: collapse; width: 100%; } td,th { text-align: left; padding: 8px; border: 1px solid #dce1e6; } tr { break-inside: avoid; }
-  .notice { background: #fff6d8; padding: 12px; border: 1px solid #eadcae; } .muted { color: #627084; } .answer { background: #f1f5f4; padding: 12px; } footer { border-top: 1px solid #ddd; margin-top: 25px; font-size: 9pt; }
-  </style></head><body><header><p>InterviewLab · 面试练习室</p><h1>${escape(interview.job_title)}<br>面试复盘报告</h1><p>结束时间：${escape(interview.ended_at ? new Date(interview.ended_at).toLocaleString('zh-CN') : '未记录')}</p></header>
-  <p class="notice">${reportGuidance(interview, report).map(escape).join('<br>')}</p>
-  ${report.is_partial ? '<p class="notice">部分复盘 · 仅包含已完成的分析。</p>' : ''}
-  <p>${progress ? `已提交回答 ${progress.total} 题 · 已分析 ${progress.completed} 题 · 待处理 ${progress.pending} 题 · 失败 ${progress.failed} 题` : escape(report.coverage)}</p>
-  <h2>一、总体印象</h2>${summary ? `${findings([summary.overview])}<h3>二、做得好的地方（具体行为）</h3>${summary.strengths.length ? findings(summary.strengths) : '<p>暂无足够依据归纳优势。</p>'}<h3>三、需要提升的地方（具体、可操作）</h3>${summary.improvements.map((f) => `${findings([f])}<p>练习目标：${escape(f.retry_goal)}</p>`).join('') || '<p>暂无已确认的优先改进项。</p>'}<h3>分析局限</h3>${list(summary.limitations)}` : `<p>${report.summary_status === 'failed' ? '总结生成失败，逐题结果仍保留。' : report.summary_status === 'not_applicable' ? '暂无足够证据生成总结。' : '总结尚未生成。'}</p>`}
-  <h2>四、针对性改进建议</h2>${feedback?.action_plan.map((a) => `<h3>${{ short_term: '短期（1周）', medium_term: '中期（1月）', long_term: '长期（持续练习）' }[a.horizon]}</h3><p>${escape(a.action)}</p><p>验收方式：${escape(a.acceptance)}</p>`).join('') || '<p>暂无行动计划。</p>'}
+  const actions = feedback?.action_plan
+    .map(
+      (a) =>
+        `<article><h3>${{ short_term: '短期（1周）', medium_term: '中期（1月）', long_term: '长期（持续练习）' }[a.horizon]}</h3><p>${escape(a.action)}</p><p>验收方式：${escape(a.acceptance)}</p></article>`,
+    )
+    .join('');
+  const advice = actions || (report.next_steps?.length ? list(report.next_steps) : '');
+  const nonce =
+    typeof document === 'undefined'
+      ? ''
+      : document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escape(interview.job_title)} · 面试复盘报告</title><style${nonce && /^[a-zA-Z0-9+/_=-]+$/.test(nonce) ? ' nonce="' + nonce + '"' : ''}>${reportPrintStyle}</style></head>
+  <body><header><div><small>InterviewLab　/　面试复盘报告</small><h1>${escape(interview.job_title)}</h1><time>${escape(interview.ended_at ? new Date(interview.ended_at).toLocaleString('zh-CN') : '结束时间未记录')}${report.is_partial ? '　·　部分复盘' : ''}</time></div><div class="score">综合得分<b>${templateTotal.score ?? '—'}</b>满分 100</div></header>
+  <div class="stats"><span>主问题<b>${questionCount}</b></span><span>已分析回合<b>${progress?.completed ?? report.evaluations.length}</b></span><span>正式评分题数<b>${report.question_scores?.length ?? '—'}</b></span><span>已观察权重<b>${coverage ? coverage.observedWeight + '%' : '—'}</b></span></div>
+  ${progress?.pending || progress?.failed ? `<p>待处理 ${progress.pending} 题 · 待重试 ${progress.failed} 题</p>` : ''}
+  ${summary ? `<h2>总体印象</h2>${findings([summary.overview])}` : `<p>${report.summary_status === 'failed' ? '总结生成失败，逐题结果仍保留。' : report.summary_status === 'not_applicable' ? '暂无足够证据生成总结。' : '总结尚未生成。'}</p>`}
+  ${scores}
+  <div class="note">${reportGuidance(interview, report)
+    .map((t) => '<p>' + escape(t) + '</p>')
+    .join('')}</div>
+  ${summary ? `<h2 class="${coverage && summary.strengths.length ? 'chapter' : ''}">做得好的地方</h2>${findings(summary.strengths) || '<p>暂无足够依据归纳优势。</p>'}<h2>优先改进</h2>${summary.improvements.map((f) => `<div class="improvement">${findings([f])}<p class="goal">练习目标 · ${escape(f.retry_goal)}</p></div>`).join('') || '<p>暂无已确认的优先改进项。</p>'}` : ''}
+  ${advice ? '<h2>针对性改进建议</h2>' + advice : ''}
+  ${feedback?.next_expectation ? '<h2>下一步期待</h2><p>' + escape(feedback.next_expectation) + '</p>' : ''}
+  ${summary?.limitations.length ? '<h3>分析局限</h3>' + list(summary.limitations) : ''}
   ${templateHtml}
   ${speechHtml}
-  <h2>六、下一步期待</h2><p>${escape(feedback?.next_expectation ?? '围绕已确认目标重练并比较回答。')}</p>
-  <h2>逐题得分</h2>${(report.question_scores ?? []).map((q) => `<h3>第 ${q.main_question_index} 题：${Math.round(q.score)} / 100</h3><p>主问题及追问合并评分</p><table><tbody>${q.assessments.map((a) => `<tr><td>${escape(FEEDBACK_DIMENSIONS.find((d) => d.key === a.dimension)?.short ?? a.dimension)}</td><td>${Math.round(a.score)}</td><td>${escape(a.text)}</td></tr>`).join('')}</tbody></table>`).join('')}
-  <h2>下一步建议</h2>${list(report.next_steps ?? [])}
-  <h2>逐题复盘与原回答</h2>${interview.turns
+  ${report.question_scores?.length ? '<h2>逐题得分</h2>' : ''}${(report.question_scores ?? []).map((q) => `<h3>第 ${q.main_question_index} 题：${Math.round(q.score)} / 100</h3><p>主问题及追问合并评分</p><table><tbody>${q.assessments.map((a) => `<tr><td>${escape(FEEDBACK_DIMENSIONS.find((d) => d.key === a.dimension)?.short ?? a.dimension)}</td><td>${Math.round(a.score)}</td><td>${escape(a.text)}</td></tr>`).join('')}</tbody></table>`).join('')}
+
+  <h2 class="${coverage && interview.turns.length > 2 ? 'chapter' : ''}">逐题复盘与原回答</h2><p>未计分和待重试的题目不作为零分。</p>${interview.turns
     .map((turn) => {
       const e = report.evaluations.find(
         (v) => v.turn_id === turn.id && v.revision === turn.revision,
       );
+      const guide = reviewGuide(report, turn);
       const unscored =
         isQuestionScoringVersion(e?.question_scoring_version) &&
         !e?.feedback_assessments?.length &&
         !report.question_scores?.some((q) => q.turn_ids.includes(turn.id));
       return `<section><h3>${turn.main_question_index}${turn.follow_up_index ? `.${turn.follow_up_index}` : ''}. ${escape(turn.text)}</h3><div class="answer">${escape(turn.answer_status === 'answered' ? turn.answer_text : turn.answer_status === 'skipped' ? '已跳过，不进行评价。' : '未提交回答，不进行评价。')}</div>${
         e
-          ? `${unscored ? '<p>暂无能力评分。题目未涉及能力考察，或作答资料不足。</p>' : ''}<h4>本题行为指标</h4>${(
+          ? `${unscored ? '<p>' + escape(unscoredMessage(e)) + '</p>' : ''}${e.indicator_assessments?.length ? '<h4>本题行为指标</h4>' : ''}${(
               e.indicator_assessments ?? []
             )
               .map((a) => {
@@ -111,11 +151,13 @@ export function reportExportHtml(interview: Interview, report: InterviewReport):
               })
               .join(
                 '',
-              )}<h4>已说明的内容</h4>${findings(e.strengths) || '<p>暂无足够依据归纳亮点。</p>'}${reviewAdvice(e).length ? `<h4>改进建议</h4>${list(reviewAdvice(e))}` : ''}${list(e.limitations)}`
+              )}${e.strengths.length ? '<h4>已说明的内容</h4>' + findings(e.strengths) : ''}${reviewAdvice(e).length ? `<h4>改进建议</h4>${list(reviewAdvice(e))}` : ''}${list(e.limitations)}`
           : turn.answer_status === 'answered'
-            ? '<p>本题分析尚未生成，原回答已保留。</p>'
+            ? report.missing_turn_ids.includes(turn.id)
+              ? '<p>' + escape(failureMessage(report, turn.id)) + '</p>'
+              : '<p>本题分析尚未生成，原回答已保留。</p>'
             : ''
-      }</section>`;
+      }${e?.local_basis ? '<p>本地评分依据 · ' + escape(e.local_basis) + '</p>' : ''}${guide ? '<h4>题库复习清单（仅供自查） · ' + escape(guide.question_id) + ' v' + escape(guide.version) + '</h4>' + list(guide.points) : ''}</section>`;
     })
     .join(
       '',
@@ -126,7 +168,7 @@ export function reportExportHtml(interview: Interview, report: InterviewReport):
 export async function printReport(interview: Interview, report: InterviewReport): Promise<void> {
   const frame = document.createElement('iframe');
   frame.title = '面试报告打印预览';
-  frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-10000px;border:0';
+  frame.style.cssText = 'position:fixed;width:210mm;height:297mm;left:-10000px;border:0';
   document.body.appendChild(frame);
   try {
     await new Promise<void>((resolve, reject) => {

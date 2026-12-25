@@ -37,4 +37,4 @@
 | TC-09 | FR-08、NFR-08 | 报告返回虚构引文后发起重试 | 拒绝虚构引文，报告可独立重试，逐题未观察项无评分 | [报告重试](integration/database/interviews.test.ts) |
 | TC-10 | FR-08/09 | 已登录用户完成文字面试，查看报告并选择一题重练 | 保留原作答，重练使用原题，比较关联两次回答的证据 | [真实路由与测试模型](integration/database/interviews.test.ts) |
 
-独立试用另见[交叉用户测试表](interviewlab_demo_user_test.md)。当前覆盖率样本和范围见[代码质量记录](../docs/software/code_quality.md)。
+用户测试记录见[学生版测试表（12 月 24 日）](用户测试表-学生版.md)和[自动化实测记录（12 月 9 日）](interviewlab_demo_user_test.md)。当前覆盖率样本和范围见[代码质量记录](../docs/software/code_quality.md)。

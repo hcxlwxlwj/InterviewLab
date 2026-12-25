@@ -17,6 +17,7 @@ import { IndicatorRatings } from './report-standard';
 import { QuestionScorecard, PracticeHistory } from './question-scores';
 import { ReviewConversationTurn } from './review-conversation';
 import { SpeechExpression } from './speech-expression';
+import { failureMessage, unscoredMessage, reviewGuide } from './report-reasons';
 import { reviewAdvice } from './review-advice';
 import { Generating, isReportPending } from './report-progress';
 import { ReportBackLink, ReportNavigation } from './report-navigation';
@@ -60,17 +61,49 @@ function EvaluationAdvice({ evaluation }: { evaluation: InterviewEvaluation }) {
   ) : null;
 }
 
+function ReviewBasis({ turn, report }: { turn: InterviewTurn; report: InterviewReport }) {
+  const guide = reviewGuide(report, turn);
+  const basis = report.evaluations.find(
+    (e) => e.turn_id === turn.id && e.revision === turn.revision,
+  )?.local_basis;
+  return (
+    <>
+      {basis && <p>本地评分依据 · {maskSensitiveAnswer(basis)}</p>}
+      {guide && (
+        <details
+          className="dimension-review"
+          open={report.missing_turn_ids.includes(turn.id) || undefined}
+        >
+          <summary>题库复习清单 · {guide.points.length} 项</summary>
+          <p>请对照原回答自查。以下要点仅供复习，不代表本题扣分项。</p>
+          <ul>
+            {guide.points.map((point) => (
+              <li key={point}>{maskSensitiveAnswer(point)}</li>
+            ))}
+          </ul>
+          <small>
+            题库来源 · {guide.question_id} v{guide.version}
+          </small>
+        </details>
+      )}
+    </>
+  );
+}
+
 function PracticeResultScore({ report }: { report: InterviewReport }) {
   const score = report.question_scores?.[0];
+  const failedTurn = report.missing_turn_ids[0];
+
   if (score) return <QuestionScorecard score={score.score} assessments={score.assessments} />;
+  if (failedTurn) return <p role="status">{failureMessage(report, failedTurn)}</p>;
   return (
     <p role="status">
       {isReportPending(report)
         ? '本题评分生成中…'
         : report.status === 'failed'
-          ? '本题评分失败，回答已保留。'
+          ? failureMessage(report, '')
           : isQuestionScoringVersion(report.question_scoring_version)
-            ? '本次回答暂无能力评分。题目未涉及能力考察，或作答资料不足。'
+            ? unscoredMessage(report.evaluations.at(-1))
             : '历史练习没有本版评分。'}
     </p>
   );
@@ -101,6 +134,9 @@ export function PracticeResult({
         <p>{maskSensitiveAnswer(interview.turns[0]?.text ?? '')}</p>
         <Link href={`/reports/${parentId}/practice`}>返回原面试逐题复盘</Link>
         <PracticeResultScore report={report} />
+        {interview.turns.map((t) => (
+          <ReviewBasis key={t.id} turn={t} report={report} />
+        ))}
         {report.status === 'failed' || report.analysis_progress?.failed ? (
           <button className="live-button" disabled={busy} onClick={retryScore}>
             重试本题评分
@@ -108,7 +144,7 @@ export function PracticeResult({
         ) : null}
         {evaluation && (
           <>
-            <h3>做得好的地方</h3>
+            {!!evaluation.strengths.length && <h3>做得好的地方</h3>}
             <Findings items={evaluation.strengths} />
             <EvaluationAdvice evaluation={evaluation} />
             {report.advice_status === 'failed' && <p>个性化建议暂不可用，本题评分已保留。</p>}
@@ -171,7 +207,7 @@ function TurnEvaluation({
       {!hasQuestionScore &&
         !evaluation.feedback_assessments?.length &&
         isQuestionScoringVersion(evaluation.question_scoring_version) && (
-          <p>暂无能力评分。题目未涉及能力考察，或作答资料不足。</p>
+          <p>{unscoredMessage(evaluation)}</p>
         )}
       {!hasQuestionScore && <IndicatorRatings evaluation={evaluation} />}
       {!!evaluation.strengths.length && (
@@ -186,7 +222,8 @@ function TurnEvaluation({
 }
 
 function MissingTurnEvaluation({ turnId, report }: { turnId: string; report: InterviewReport }) {
-  if (report.missing_turn_ids.includes(turnId)) return <p>本题分析生成失败，原回答已保留。</p>;
+  if (report.missing_turn_ids.includes(turnId))
+    return <p role="status">{failureMessage(report, turnId)}</p>;
   if (isReportPending(report)) return <Generating>本题分析正在生成。</Generating>;
   return <p>本题分析尚未完成。</p>;
 }
@@ -228,6 +265,7 @@ export function PracticeReportTurn({
       ) : (
         <MissingTurnEvaluation turnId={turn.id} report={report} />
       )}
+      <ReviewBasis turn={turn} report={report} />
       {retryMissing && report.missing_turn_ids.includes(turn.id) && (
         <button
           className="live-button secondary"

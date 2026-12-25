@@ -143,6 +143,7 @@ export interface InterviewFinding {
   evidence_refs: InterviewEvidence[];
 }
 export interface InterviewEvaluation {
+  local_basis?: string;
   response_assessment?: import('./interview-response').InterviewResponseAssessment;
   response_assessments?: import('./question-scoring').AssessedResponse[];
   feedback_observations?: import('./feedback-template').FeedbackObservation[];
@@ -190,6 +191,17 @@ export interface SpeechExpressionObservation {
   example: InterviewEvidence;
   suggestion?: string;
 }
+export const ANALYSIS_FAILURE_REASONS = [
+  'timeout',
+  'validation',
+  'service',
+  'configuration',
+  'cancelled',
+  'revision',
+  'missing',
+  'unknown',
+] as const;
+
 export interface InterviewReport {
   speech_expression?: { voice_answers: number; observations: SpeechExpressionObservation[] };
 
@@ -250,6 +262,17 @@ export interface InterviewReport {
   >;
   evaluations: InterviewEvaluation[];
   missing_turn_ids: string[];
+  review_guides?: {
+    turn_id: string;
+    revision: number;
+    question_id: string;
+    version: number;
+    points: string[];
+  }[];
+  analysis_failures?: {
+    turn_id: string;
+    reason: (typeof ANALYSIS_FAILURE_REASONS)[number];
+  }[];
   is_partial: boolean;
   coverage: string;
 }

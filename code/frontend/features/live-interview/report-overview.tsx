@@ -75,7 +75,7 @@ function summaryMessage(report: InterviewReport) {
     return '整场总结尚未生成。';
   if (report.summary_status === 'not_applicable')
     return '本次没有足够的评价证据生成整场总结，可查看原回答和逐题分析。';
-  if (report.status === 'failed') return '暂无成功的逐题分析，请先重试缺失分析。';
+  if (report.status === 'failed') return '本场评分未完成，可重新分析。';
   return report.analysis_progress?.pending
     ? '逐题分析完成后整理整场总结。'
     : '正在整理整场总结与跨题评语。';

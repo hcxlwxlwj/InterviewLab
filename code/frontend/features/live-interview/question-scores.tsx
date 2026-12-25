@@ -169,7 +169,7 @@ export function PracticeHistory({
                   e.scoring_version !== referenceVersion)
                 ? '历史评分标准，不参与对比'
                 : e.status === 'failed'
-                  ? '评分失败'
+                  ? '待重试'
                   : e.status === 'ready'
                     ? '暂无能力评分'
                     : '评分生成中'

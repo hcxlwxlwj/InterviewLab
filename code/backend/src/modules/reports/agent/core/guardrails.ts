@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import {
   evidenceMatches,
+  offTopicZero,
   HR_SCORING_VERSION,
   EVIDENCE_SCORING_VERSION,
   responseCanSupportScore,
@@ -154,6 +155,7 @@ export const indicatorAssessmentOutput = z.discriminatedUnion('status', [
 ]);
 export const evaluationOutput = z
   .object({
+    local_basis: z.string().min(1).max(240).optional(),
     response_assessment: responseAssessmentOutput.optional(),
     response_assessments: z.array(assessedResponseOutput).max(3).optional(),
     feedback_observations: z.array(feedbackObservationOutput).length(6).optional(),
@@ -254,7 +256,7 @@ export function assertScoringEvidence(
       if (
         !Number.isInteger(score.score) ||
         !score.evidence_refs.length ||
-        score.evidence_refs.some((ref) => !supported(ref)) ||
+        (!offTopicZero(value, turn, score) && score.evidence_refs.some((ref) => !supported(ref))) ||
         score.evidence_refs.some(
           (ref) =>
             !observation.evidence_refs.some(
@@ -269,6 +271,7 @@ export function assertScoringEvidence(
       );
       if (
         score.dimension === 'professional_foundation' &&
+        !offTopicZero(value, turn, score) &&
         sources.some(
           (r) =>
             candidates.some((t) => t.id === r.turn_id && t.stage === 'introduction') ||

@@ -1,5 +1,10 @@
 import { Info } from 'lucide-react';
-import { reportEvidenceCoverage, type Interview, type InterviewReport } from '@interviewlab/core';
+import {
+  OBSERVED_INTERVIEW_VERSION,
+  reportEvidenceCoverage,
+  type Interview,
+  type InterviewReport,
+} from '@interviewlab/core';
 
 export function reportGuidance(interview: Interview, report: InterviewReport) {
   const notes = ['AI 参考分，未经专业校准。仅供练习复盘，不能预测录用结果。'];
@@ -12,8 +17,10 @@ export function reportGuidance(interview: Interview, report: InterviewReport) {
     notes.push(
       observedWeight < 100
         ? (observedWeight ? '仅部分维度有评分依据。' : '本次未取得可评分的作答证据。') +
-          scope +
-          '整场按固定六维计分，未展示的维度计 0 分，不能据此判断实际能力。'
+            scope +
+            (report.analysis_metadata?.scoring_rubric_version === OBSERVED_INTERVIEW_VERSION
+              ? '仅按有评分依据的维度加权，未展示维度不扣分。'
+              : '整场按固定六维计分，未展示的维度计 0 分，不能据此判断实际能力。')
         : scope,
     );
   }

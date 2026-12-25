@@ -10,6 +10,7 @@ import type { InterviewEvaluation, InterviewTurn, InterviewReport } from './live
 export const QUESTION_SCORING_VERSION = 'question-six-v1';
 export const HR_SCORING_VERSION = 'question-observed-v2';
 export const EVIDENCE_SCORING_VERSION = 'question-evidence-v3';
+export const OBSERVED_INTERVIEW_VERSION = 'whole-interview-observed-v2';
 export const WHOLE_INTERVIEW_SCORING_VERSION = 'whole-interview-six-v1';
 export const isQuestionScoringVersion = (version: string | undefined) =>
   version === QUESTION_SCORING_VERSION ||
@@ -52,6 +53,27 @@ export function responseCanSupportScore(response: InterviewResponseAssessment): 
     response.relevance !== 'nonresponsive' &&
     response.sufficiency !== 'not_applicable' &&
     ['answer', 'dont_know'].includes(response.act)
+  );
+}
+/** Only the server rule may assign zero for an explicitly unrelated, standalone typed response. */
+export const OFF_TOPIC_BASIS = '切题规则 v1 · 未回应所问内容（0 分）';
+export function offTopicZero(e: InterviewEvaluation, turn: InterviewTurn, a: FeedbackAssessment) {
+  const row = e.response_assessments?.[0];
+  return (
+    e.local_basis === OFF_TOPIC_BASIS &&
+    e.response_assessments?.length === 1 &&
+    row?.turn_id === turn.id &&
+    row.revision === turn.revision &&
+    turn.input_mode === 'text_fallback' &&
+    turn.follow_up_index === 0 &&
+    row.act === 'off_topic' &&
+    row.response_eligibility === 'non_answer' &&
+    row.relevance === 'nonresponsive' &&
+    row.question_scope.dimensions.length === 1 &&
+    row.question_scope.dimensions[0] === a.dimension &&
+    a.score === 0 &&
+    a.evidence_refs.length === 1 &&
+    a.evidence_refs[0].quote === turn.answer_text?.trim()
   );
 }
 export function validObservedScores(
@@ -156,7 +178,7 @@ export function questionScores(
                   (r) =>
                     r.turn_id === ref.turn_id &&
                     r.revision === ref.revision &&
-                    responseCanSupportScore(r),
+                    (responseCanSupportScore(r) || offTopicZero(e, last, a)),
                 ),
             ),
         )
@@ -236,7 +258,9 @@ export function reportFeedback(report: InterviewReport) {
 /** Measure evidence before whole-interview zero filling, without changing the score denominator. */
 export function reportEvidenceCoverage(report: InterviewReport) {
   if (
-    report.analysis_metadata?.scoring_rubric_version !== WHOLE_INTERVIEW_SCORING_VERSION ||
+    ![WHOLE_INTERVIEW_SCORING_VERSION, OBSERVED_INTERVIEW_VERSION].includes(
+      report.analysis_metadata?.scoring_rubric_version ?? '',
+    ) ||
     report.overall_score === null ||
     !report.feedback_observations ||
     !report.question_scores

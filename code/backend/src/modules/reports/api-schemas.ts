@@ -1,3 +1,4 @@
+import { ANALYSIS_FAILURE_REASONS } from '@interviewlab/core';
 import { deliveryFeedbackSchema } from './delivery-schema';
 import { voiceAnalysisSchema } from '../interviews/voice/observations';
 import { z } from 'zod';
@@ -100,6 +101,7 @@ export const reportSchema = z.object({
   }),
   evaluations: z.array(
     z.object({
+      local_basis: z.string().min(1).max(240).optional(),
       response_assessment: responseAssessmentOutput.optional(),
       response_assessments: z.array(assessedResponseOutput).max(3).optional(),
       feedback_observations: z.array(feedbackObservationOutput).length(6).optional(),
@@ -127,6 +129,25 @@ export const reportSchema = z.object({
     }),
   ),
   missing_turn_ids: z.array(z.string()),
+  review_guides: z
+    .array(
+      z.object({
+        turn_id: z.string(),
+        revision: z.number().int(),
+        question_id: z.string(),
+        version: z.number(),
+        points: z.array(z.string().max(120)).max(4),
+      }),
+    )
+    .optional(),
+  analysis_failures: z
+    .array(
+      z.object({
+        turn_id: z.string(),
+        reason: z.enum(ANALYSIS_FAILURE_REASONS),
+      }),
+    )
+    .optional(),
   is_partial: z.boolean(),
   coverage: z.string(),
   analysis_progress: z

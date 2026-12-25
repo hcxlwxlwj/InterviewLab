@@ -1,6 +1,6 @@
 import type { InterviewReport } from './live-interview';
 import { FEEDBACK_DIMENSIONS } from './feedback-template';
-import { reportFeedback } from './question-scoring';
+import { OBSERVED_INTERVIEW_VERSION, reportFeedback } from './question-scoring';
 export function summarizePerformance(reports: InterviewReport[]) {
   const ready = reports.filter(
     (r) =>
@@ -17,16 +17,14 @@ export function summarizePerformance(reports: InterviewReport[]) {
             d.evidence_refs.length,
         )),
   );
-  const rubric =
-    ready[0]?.question_scoring_version ??
-    ready[0]?.analysis_metadata?.scoring_rubric_version ??
-    ready[0]?.analysis_metadata?.rubric_version;
-  const comparable = ready.filter(
-    (r) =>
-      (r.question_scoring_version ??
+  const version = (r: (typeof ready)[number]) =>
+    r.analysis_metadata?.scoring_rubric_version === OBSERVED_INTERVIEW_VERSION
+      ? OBSERVED_INTERVIEW_VERSION
+      : (r.question_scoring_version ??
         r.analysis_metadata?.scoring_rubric_version ??
-        r.analysis_metadata?.rubric_version) === rubric,
-  );
+        r.analysis_metadata?.rubric_version);
+  const rubric = ready[0] && version(ready[0]);
+  const comparable = ready.filter((r) => version(r) === rubric);
   const modern = Boolean(ready[0] && reportFeedback(ready[0])?.assessments.length);
   const keys = modern
     ? FEEDBACK_DIMENSIONS.map((d) => d.key)

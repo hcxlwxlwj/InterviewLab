@@ -648,3 +648,25 @@ test('slow observation storage does not delay answer submission or next-question
   release();
   await f.session.statisticsSettled();
 });
+
+test('a short introduction fragment allows continued speech without advancing the question', async (t) => {
+  const f = create();
+  t.after(() => f.session.close());
+  const view = f.fixture.view;
+  view.turns[0].stage = 'introduction';
+  f.fixture.setView(view);
+  await startListening(f);
+  f.session.control({ type: 'speech_start' });
+  f.recognize({ text: '各位老师好。', final: true });
+  f.session.control({ type: 'speech_end' });
+  await pause(110);
+  assert.equal(f.answers.length, 0);
+  const previous = f.metrics().recognizers;
+  f.session.control({ type: 'speech_start' });
+  await waitFor(() => f.metrics().recognizers > previous);
+  f.recognize({ text: '我是一名研究生，学习机器学习和广告排序。', final: true });
+  f.session.control({ type: 'speech_end' });
+  await waitFor(() => f.answers.length === 1);
+  assert.equal(f.answers.length, 1);
+  assert.match(f.answers[0], /各位老师好.*机器学习/s);
+});

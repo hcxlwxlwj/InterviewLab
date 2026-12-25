@@ -18,6 +18,7 @@ import { observeSpeechExpression } from './speech-expression';
 import type { TaskHandler } from '../../tasks/runner';
 import type { ReportAnalysis } from './agent/core/tools';
 import { assertEvaluation, assertSummary } from './agent/core/guardrails';
+import { guideAdvice } from './agent/knowledge/references';
 import { reuseSingleQuestionSummary } from './agent/core/tools';
 import { REPORT_PROMPT_VERSION, REPORT_SCHEMA_VERSION } from './agent/core/guardrails';
 import { aggregateReport, emptyReport, evaluationDigest, taskSettled } from './aggregate';
@@ -513,7 +514,11 @@ export function createReportsService(
     );
     if (evaluationDigest(report.evaluations) !== input.evaluations_digest || !agent.suggest)
       return { result_ref: null };
-    const result = await agent.suggest(
+    signal.throwIfAborted();
+    const local = state.snapshot?.personal_material
+      ? undefined
+      : guideAdvice(report, state.view.turns);
+    const result = local ?? await agent.suggest(
       report.evaluations,
       state.snapshot!,
       signal,

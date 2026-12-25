@@ -13,11 +13,7 @@ import { isReportPending, reportDisplayState, useReportWaiting } from './report-
 import { AnalysisWaiting } from './analysis';
 import { ReportOverview } from './report-overview';
 import { ReviewConversationTurn } from './review-conversation';
-import {
-  PracticeReportPage,
-  PracticeResult,
-  type StartReportPractice,
-} from './report-practice';
+import { PracticeReportPage, PracticeResult, type StartReportPractice } from './report-practice';
 
 function revealAnswer(turnId: string) {
   const target = document.getElementById(`turn-${turnId}`);
@@ -261,6 +257,15 @@ function ReportResults({ id, practice, interview, report, resource, actions }: R
       >
         <ErrorNotice message={resource.error} retry={refresh} />
         {notice}
+        {!!report.missing_turn_ids.length && (
+          <button
+            className="live-button secondary"
+            disabled={command.blocked || isReportPending(report)}
+            onClick={() => requestReport('missing')}
+          >
+            重新分析未完成题目
+          </button>
+        )}
       </ReportOverview>
     </>
   );
